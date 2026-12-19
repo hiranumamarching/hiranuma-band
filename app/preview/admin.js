@@ -10,6 +10,8 @@
   const familyAddDraft = {}; let familyAddOpen = false;
   const newSessionIds = new Set(), newMonthIds = new Set(), savedSessions = new Map(), savedTimelinePlaces = new Map(), placeAddDrafts = new Map();
   let sessionAddDraft = null;
+  let planView = 'attendance';
+  const editSections = new Set();
   let selectedPlan = null, planFilter = 'すべて', pastOpen = false;
   const hasPendingFamily = () => Object.values(familyAddDraft).some(value => String(value).trim());
   const timeFields = BandPracticePlan.timeKeys;
@@ -289,7 +291,10 @@
     if (currentMonth()) return true;
     $('panel').append(el('p', '「予定・当番」で対象月を作成してください。')); return false;
   }
-  function editSession(s) {
+  function editSession(s, view = 'attendance') {
+    planView = view;
+    editSections.clear();
+    if (newSessionIds.has(s['予定ID'])) editSections.add('time');
     selectedPlan = s['予定ID']; tab = 'plan'; render();
     $('back-to-plan').focus(); $('panel').scrollIntoView();
   }
@@ -406,7 +411,7 @@
       const session = createSession(draft, candidates, practicePlace);
       planFilter = 'すべて'; pastOpen = draft.date < localDateKey();
       committed = true; sessionAddDraft = null; dialog.close();
-      stageSessions([session]); editSession(session);
+      stageSessions([session]); editSession(session, 'edit');
       message(`${session['日付']}を追加しました。まだ未保存です。「下書きを保存」で保存できます。`);
     }, undefined, 'primary');
     const cancel = button('キャンセル', () => dialog.close()); const actions = el('div', undefined, 'session-actions'); actions.append(cancel, add); dialog.append(actions);
@@ -506,11 +511,9 @@
       for (const text of missing) pending.append(el('p',text));
       box.append(pending);
     } else box.append(el('p','出欠・当番可否は全員回答済み','success'));
-    box.append(el('h3','当番の回答と割当'));
-    for (const shift of stats.shifts) box.append(el('p',shift.label + 'の候補 ' + shift.candidates.length + '名　' + shift.candidates.join('、') + '　未回答 ' + shift.pending.length + '家庭'));
-    for (const p of stats.periods) box.append(el('p',p.label + 'の割当　' + (p.assigned.join('、') || '未割当')));
-    if (s['種別'] === '本番') box.append(el('p','本番の割当は終日です。候補の方が終日対応できるか確認してください。','muted'));
-    box.append(el('p','時間帯を指定していない以前の回答は、その枠の未回答に含みます。','muted'));
+    if (stats.shifts.some(shift => shift.pending.length)) {
+      pending.append(el('p','時間帯の指定がない以前の当番回答は、未回答に含みます。','muted'));
+    }
     return box;
   }
   function renderPlan() {
@@ -584,26 +587,52 @@
   }
   function planCard(s) {
     const card = el('article', undefined, 'card plan-card');
-    card.append(el('h2', dayLabel(s['日付']) + '　' + (s['種別'] === '本番' ? eventTitle(s) : s['種別'])));
-    if (s['種別'] === '本番') BandShared.renderDaySchedule(card, s, data.timelineItems, data.masters.places);
-    const attendance = data.attendance.filter(a => a['予定ID'] === s['予定ID']);
-    const report = el('div'); report.id = 'participation-report';
-    report.append(participationDetail(s));
-    if (slots(s).some(([key]) => s['実施有無_' + key] !== 'なし')) report.append(memberDetails(s,attendance));
-    card.append(report);
-    for (const [slot,label] of slots(s)) {
-      if (s['実施有無_' + slot] !== 'なし') card.append(el('span',label + 'の先生 ' + teacherSummary(s,slot) + '　','agenda-sub'));
+    const head = el('div', undefined, 'plan-title');
+    head.append(el('h2', sessionLabel(s)), stateBadge(s));
+    const views = pills([['attendance','出欠'], ['duty','当番'], ['edit','日程・先生']], planView, view => {
+      if (planView === view) return false;
+      planView = view; render();
+      $('panel').querySelector('.plan-views [aria-pressed=true]').focus({preventScroll:true});
+    }, '予定の詳細');
+    views.className = 'agenda-filters plan-views';
+    card.append(head, views);
+    if (planView === 'edit') {
+      card.append(sessionCard(s));
+      if (newSessionIds.has(s['予定ID'])) card.append(sessionRemoveButton(s));
+      else {
+        const remove = el('details', undefined, 'plan-fold plan-delete');
+        remove.append(el('summary','日程の削除'), el('p','確認後すぐに共有日程と回答対象から外れます。','muted'), sessionRemoveButton(s));
+        card.append(remove);
+      }
+    } else if (planView === 'duty') {
+      card.append(dutyCard(s, true));
+    } else {
+      const open = slots(s).filter(([key]) => s['実施有無_' + key] !== 'なし');
+      if (open.length) {
+        const event = s['種別'] === '本番';
+        const venue = event ? data.events.find(e => e['予定ID'] === s['予定ID'])?.['会場'] : placeName(s['場所ID']);
+        card.append(el('p', (s['開始'] || '未定') + '〜' + (s['終了'] || '未定') + '　' + (venue || '会場未定'), 'plan-meta'));
+        const teachers = open.map(([slot]) => teacherSummary(s,slot));
+        const summary = new Set(teachers).size === 1 ? teachers[0] : open.map(([,label],i) => label + ' ' + teachers[i]).join('　');
+        card.append(el('p',summary.startsWith('先生参加') ? summary : '先生　' + summary,'plan-meta'));
+      }
+      const report = participationDetail(s);
+      if (open.length) report.append(memberDetails(s, data.attendance.filter(a => a['予定ID'] === s['予定ID'])));
+      card.append(report);
+      const notes = familyNotes(s);
+      if (notes) card.append(notes);
+      if (s['種別'] === '本番') {
+        const day = el('details',undefined,'plan-fold');
+        day.append(el('summary','当日の流れ'));
+        BandShared.renderDaySchedule(day, s, data.timelineItems, data.masters.places);
+        card.append(day);
+      }
     }
-    const duty = el('section'); duty.id = 'plan-duty';
-    duty.append(el('h3','出席集計・当番'), dutyCard(s));
-    card.append(el('br'), button('当番の設定へ ↓', () => duty.scrollIntoView()), sessionCard(s), duty,
-      button('予定一覧に戻る', showPlanList), el('hr'), sessionRemoveButton(s));
-    if (!newSessionIds.has(s['予定ID'])) card.append(el('p','削除は確認後すぐに反映されます。','muted'));
     return card;
   }
   function memberDetails(s, attendance) {
     const details = document.createElement('details'); details.className = 'member-details';
-    details.append(Object.assign(document.createElement('summary'), { textContent: '参加メンバーを表示（全員）' }));
+    details.append(Object.assign(document.createElement('summary'), { textContent: '全員の出欠を見る' }));
     const table = el('table'); const head = el('tr'); const open = slots(s).filter(([key]) => s['実施有無_' + key] !== 'なし'); ['子ども',...open.map(([,label]) => label)].forEach(label => head.append(el('th', label))); const thead = el('thead'); thead.append(head); table.append(thead);
     const body = el('tbody');
     sortedMembers().forEach(member => {
@@ -711,17 +740,40 @@
       const result = await api.request('admin_save_place', { name: input.value });
       rememberPlace(result.place); s[key] = result.place['場所ID']; placeAddDrafts.delete(draftKey); mark('sessions', s['予定ID']); render();
     }, '場所を追加しました。'));
-    const row = el('div', undefined, 'row'); row.append(input, add); wrap.append(row, button('場所の候補を管理', openPlaceManager));
+    const row = el('div', undefined, 'row'); row.append(input, add);
+    const manage = el('details', undefined, 'plan-fold');
+    manage.open = Boolean(input.value || !options.length);
+    manage.append(el('summary', '場所の追加・管理'), row, button('場所の候補を管理', openPlaceManager));
+    wrap.append(manage);
     return wrap;
   }
   function sessionCard(s) {
-    const card = el('article', undefined, 'card'); card.id = s['予定ID'];
-    const set = (key, value, redraw = false) => { s[key] = value; mark('sessions', s['予定ID']); if (redraw) card.replaceWith(sessionCard(s)); };
-    const head = el('div', undefined, 'row'); head.append(el('h2', s['種別'] === '本番' ? eventTitle(s) : s['日付'], s['種別'] === '本番' ? 'event-title' : ''), stateBadge(s));
-    card.append(head);
-    card.append(field('日付', s['日付'], v => set('日付', v), 'date'));
-    if (s['種別'] === '本番') card.append(button('本番日の流れを編集', () => openEventSchedule(s), undefined, 'primary'), el('p', '集合・解散は「当日の流れ」と共通です。本番名や細かな予定はそこで編集できます。', 'muted'));
-    card.append(pills(['通常練習', '自主練', '本番', 'その他'].map(v => [v, v]), s['種別'], v => {
+    const card = el('section', undefined, 'plan-edit'); card.id = s['予定ID'];
+    const set = (key, value, redraw = false) => {
+      s[key] = value; mark('sessions', s['予定ID']);
+      if (key === '日付') $('panel').querySelector('.plan-title h2').textContent = sessionLabel(s);
+      if (redraw) card.replaceWith(sessionCard(s));
+    };
+    const group = (id, label, describe) => {
+      const section = el('details', undefined, 'plan-fold edit-group');
+      const value = el('span', describe());
+      const heading = el('summary', label); heading.append(value); section.append(heading);
+      section.open = editSections.has(id);
+      section.addEventListener('toggle', () => {
+        if (!section.isConnected) return;
+        if (section.open) editSections.add(id); else editSections.delete(id);
+      });
+      section.addEventListener('input', () => { value.textContent = describe(); });
+      card.append(section);
+      return section;
+    };
+    const schedule = group('time', '日付・時間', () => {
+      if (s['種別'] !== '本番' && BandPracticePlan.mode(s) === 'off') return '休み';
+      return (s['開始'] || '未定') + '〜' + (s['終了'] || '未定');
+    });
+    schedule.append(field('日付', s['日付'], v => set('日付', v), 'date'));
+    if (s['種別'] === '本番') schedule.append(button('本番日の流れを編集', () => openEventSchedule(s), undefined, 'primary'), el('p', '集合・解散は「当日の流れ」と共通です。本番名や細かな予定はそこで編集できます。', 'muted'));
+    schedule.append(pills(['通常練習', '自主練', '本番', 'その他'].map(v => [v, v]), s['種別'], v => {
       s['種別'] = v;
       if (v === '本番') { s.staffing_pm = ''; s['担当先生ID_pm'] = ''; }
       else if (!s.staffing_pm) s.staffing_pm = '未定';
@@ -745,21 +797,28 @@
         mark('sessions', sessionId); render();
       }, '練習する時間帯'));
       if (practiceNotices.has(sessionId)) { const notice = el('p', practiceNotices.get(sessionId), 'muted'); notice.setAttribute('role', 'status'); pattern.append(notice); }
-      card.append(pattern);
+      schedule.append(pattern);
     }
     const timesSection = el('section', undefined, 'session-times'); timesSection.append(el('h3', s['種別'] !== '本番' && BandPracticePlan.mode(s) === 'off' ? '再開時のために保持する時刻' : '時刻を確認・調整'));
     const times = el('div', undefined, 'grid'); for (const key of timeFields) times.append(field(key, s[key], v => { protectedSet.add(key); set(key, v); }, 'time')); timesSection.append(times); if (s['種別'] === '本番') timesSection.append(el('p', '空欄は時間未定として保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => set(key, '')); card.replaceWith(sessionCard(s)); }));
     if (s['種別'] !== '本番' && BandPracticePlan.mode(s) !== 'off') {
       const standard = BandPracticePlan.defaults(BandPracticePlan.mode(s));
-      timesSection.append(el('p', `標準：${standard['集合']}集合 → ${standard['開始']}開始 → ${standard['終了']}終了 → ${standard['解散']}解散`, 'muted'), button('標準時刻を使う', () => {
+      const reset = el('details',undefined,'plan-fold');
+      reset.append(el('summary','標準時刻に戻す'), el('p', `標準：${standard['集合']}集合 → ${standard['開始']}開始 → ${standard['終了']}終了 → ${standard['解散']}解散`, 'muted'), button('標準時刻を使う', () => {
         if (timeFields.some(key => s[key] && s[key] !== standard[key]) && !confirm('入力済みの時刻を、この時間帯の標準時刻に置き換えますか？')) return;
         Object.assign(s, standard); protectedSet.clear(); practiceNotices.set(sessionId, '標準時刻を入れました。必要なら調整できます。'); mark('sessions', sessionId); render();
       }));
+      timesSection.append(reset);
     }
-    card.append(timesSection);
-    if (s['種別'] === '通常練習') card.append(placePicker(s, () => card.replaceWith(sessionCard(s)), '集合場所ID', '集合場所'));
-    card.append(placePicker(s, () => card.replaceWith(sessionCard(s))));
-    card.append(availabilityTable(s, () => card.replaceWith(sessionCard(s))));
+    schedule.append(timesSection);
+    const places = group('places', '場所', () => placeName(s['場所ID']));
+    if (s['種別'] === '通常練習') places.append(placePicker(s, () => card.replaceWith(sessionCard(s)), '集合場所ID', '集合場所'));
+    places.append(placePicker(s, () => card.replaceWith(sessionCard(s))));
+    const staff = group('staff', s['種別'] === '本番' ? '実施状況・先生' : '先生・指導体制', () => {
+      const names = slots(s).filter(([key]) => s['実施有無_' + key] !== 'なし').map(([key]) => teacherSummary(s,key));
+      return [...new Set(names)].join(' ／ ') || (s['種別'] === '本番' ? '中止' : '休み');
+    });
+    staff.append(availabilityTable(s, () => card.replaceWith(sessionCard(s))));
     for (const [slot, label] of slots(s)) {
       if (s['種別'] !== '本番' && s[`実施有無_${slot}`] === 'なし') continue;
       const block = el('section', undefined, 'slot');
@@ -769,23 +828,28 @@
           if (!confirm(s['実施有無_am'] === 'なし' ? '実施予定に戻しますか？' : 'この本番を中止に変更しますか？')) return;
           s['実施有無_am'] = s['実施有無_am'] === 'なし' ? '実施' : 'なし'; mark('sessions', sessionId); render();
         }));
-        const supplement = el('details'); supplement.append(el('summary', '先生の参加（補足）'));
+        const supplement = el('section'); supplement.append(el('h3', '先生の参加'));
         supplement.append(pills([['未定', '参加未定／不在'], ['先生あり', '参加あり']], s.staffing_am === '先生あり' ? '先生あり' : '未定', value => { s.staffing_am = value; if(value !== '先生あり') s['担当先生ID_am'] = ''; mark('sessions',sessionId); card.replaceWith(sessionCard(s)); }, '本番の先生参加'));
         if (s.staffing_am === '先生あり') supplement.append(teacherPicker(s, slot, label, () => card.replaceWith(sessionCard(s))));
-        block.append(supplement); card.append(block); continue;
+        block.append(supplement); staff.append(block); continue;
       }
-      block.append(el('h3', `${label}の練習`));
-      if ((s[`実施有無_${slot}`] || '実施') === 'なし') { block.append(el('p', 'この枠は練習を実施しません。先生・保護者の入力対象外です。', 'muted')); card.append(block); continue; }
-      if (s['種別'] === '自主練') { block.append(el('p', '自主練（先生の担当は設定しません）', 'muted')); card.append(block); continue; }
-      block.append(el('p', '指導体制', 'muted'));
+      block.append(el('h3', label + 'の指導体制'));
+      if ((s[`実施有無_${slot}`] || '実施') === 'なし') { block.append(el('p', 'この枠は練習を実施しません。先生・保護者の入力対象外です。', 'muted')); staff.append(block); continue; }
+      if (s['種別'] === '自主練') { block.append(el('p', '自主練（先生の担当は設定しません）', 'muted')); staff.append(block); continue; }
       block.append(pills(['先生あり', '自主練', '未定'].map(v => [v, v]), s[`staffing_${slot}`] || '先生あり', v => {
         s[`staffing_${slot}`] = v; if (v !== '先生あり') s[`担当先生ID_${slot}`] = ''; mark('sessions', s['予定ID']); render();
       }, `${label}の指導体制`));
       if (s[`staffing_${slot}`] === '先生あり') block.append(teacherPicker(s, slot, label, () => card.replaceWith(sessionCard(s))));
-      card.append(block);
+      staff.append(block);
     }
-    card.append(field('共有する備考', s['備考'], v => set('備考', v), 'textarea'));
-    if (isSelfPractice(s)) card.append(selfPracticeForm(s));
+    if (isSelfPractice(s)) {
+      const missing = missingFor(s);
+      const checklist = group('safety','自主練の確認', () => missingFor(s).length ? '要確認' : '設定済み');
+      checklist.append(selfPracticeForm(s));
+      if (missing.length) checklist.classList.add('attention');
+    }
+    const memo = group('note','共有する備考', () => s['備考'] ? '入力あり' : 'なし');
+    memo.append(field('先生・保護者に共有する内容', s['備考'], v => set('備考', v), 'textarea'));
     return card;
   }
   function teacherPicker(s, slot, label, redraw) {
@@ -861,12 +925,12 @@
     if (!row) { row = { '予定ID': s['予定ID'] }; data.selfPractice.push(row); }
     const wrap = el('section', undefined, 'slot'); wrap.append(el('h3', '自主練チェックリスト（日単位）'));
     const status = el('p', undefined, 'status-line');
-    wrap.addEventListener('dutychange', () => refresh()); wrap.id = 'self-check';
+    wrap.id = 'self-check';
     const refresh = () => { const items = missingFor(s); status.textContent = items.length ? `未設定：${items.join('、')}` : '公開に必要な条件を満たしています。'; status.className = items.length ? 'warning' : 'success'; updateSaveState(); };
     const set = (key, value) => { row[key] = value; mark('selfPractice', s['予定ID']); refresh(); };
     wrap.append(el('p', '鍵は通常当番が担当します。別の人の場合は備考に記入してください。', 'muted'));
     wrap.append(field('緊急連絡先（管理者のみ表示）', row['緊急連絡先'], v => set('緊急連絡先', v)), check('施設使用申請済（確認用・公開の必須条件には含めない）', row['施設使用申請済'], v => set('施設使用申請済', v)), field('実施報告（管理者のみ表示）', row['実施報告'], v => set('実施報告', v), 'textarea'), status);
-    wrap.append(button('当番を割り当てる', () => $('plan-duty')?.scrollIntoView())); refresh(); return wrap;
+    wrap.append(button('当番を割り当てる', () => { planView = 'duty'; render(); $('panel').scrollIntoView(); })); refresh(); return wrap;
   }
   function dutyOfferLabel(guardianId,sessionId) {
     const row=data.dutyOffers.find(r=>r['保護者ID']===guardianId&&r['予定ID']===sessionId);if(!row)return '未回答';
@@ -892,35 +956,54 @@
     table.append(body); summary.append(table, el('p', '子ども全員の出席回答と、家庭ごとの当番可否（午前・午後）がそろうと入力済です。時間帯未指定の旧回答は確認が必要です。', 'muted')); panel.append(summary);
     for (const s of monthSessions) panel.append(dutyCard(s));
   }
-  function dutyCard(s) {
-    const card = el('article', undefined, 'card'); card.append(el('h2', s['日付']));
+  function familyNotes(s) {
     const attendance = data.attendance.filter(a => a['予定ID'] === s['予定ID']);
-    const isEvent = s['種別'] === '本番';
-    const counts = el('div'); card.append(counts);
     const notes = el('details'); notes.append(el('summary', '家庭からの連絡事項（管理者のみ）'));
     for (const a of attendance.filter(a => a['連絡事項'])) { const member = data.masters.members.find(m => m['子どもID'] === a['子どもID']); notes.append(el('p', `${member?.['氏名'] || '退籍メンバー'}：${a['連絡事項']}`, 'note')); }
     for (const d of data.dutyOffers.filter(d => d['予定ID'] === s['予定ID'] && d['メモ'])) { const guardian = data.masters.guardians.find(g => g['保護者ID'] === d['保護者ID']); notes.append(el('p', `${guardian?.['表示名'] || '退籍保護者'}：${d['メモ']}`, 'note')); }
-    card.append(notes);
-    const offerSummary=el('details');offerSummary.append(el('summary','当番可否・午前午後の回答'));active('guardians').forEach(g=>offerSummary.append(el('p',`${g['表示名']}：${dutyOfferLabel(g['保護者ID'],s['予定ID'])}`)));card.append(offerSummary);
+    if (notes.children.length === 1) return null;
+    notes.className = 'plan-fold';
+    notes.firstChild.textContent = '家庭からの連絡 ' + (notes.children.length - 1) + '件（管理者のみ）';
+    return notes;
+  }
+  function dutyCard(s, embedded = false) {
+    const card = el('article', undefined, embedded ? 'plan-duty' : 'card');
+    if (!embedded) card.append(el('h2', s['日付']));
+    const isEvent = s['種別'] === '本番';
+    const counts = el('div'); card.append(counts);
+    const notes = familyNotes(s);
+    const offerSummary=el('details');offerSummary.append(el('summary','当番可否・午前午後の回答'));active('guardians').forEach(g=>offerSummary.append(el('p',`${g['表示名']}：${dutyOfferLabel(g['保護者ID'],s['予定ID'])}`)));
+    offerSummary.className = 'plan-fold';
+    offerSummary.append(el('p','時間帯の指定がない以前の回答は未回答に含みます。','muted'));
     const allRoles = [...new Set([...roles, ...data.dutyAssignments.filter(d => d['予定ID'] === s['予定ID']).map(d => d['役割'])])];
-    const rolePicker = el('div'); let role = '当番'; let dutySlot = '午前';
+    const rolePicker = el('div');
+    const shifts = slots(s).filter(([key]) => s['実施有無_' + key] !== 'なし').map(([,label]) => label);
+    // 休みに変更した枠でも、既存の当番は解除できるようにする。
+    const divisions = ['午前','午後'].filter(label => shifts.includes(label) || dutySummary(s,label) !== '未設定');
+    let role = '当番', dutySlot = isEvent ? '午前' : shifts[0] || divisions[0];
     const renderRole = () => {
-      counts.replaceChildren(participationGrid(participationSummary(s,data)));
-      const report = $('participation-report');
-      if (report && card.isConnected) {
-        report.firstChild.replaceWith(participationDetail(s));
-        $('self-check')?.dispatchEvent(new Event('dutychange'));
+      const stats = participationSummary(s, data);
+      counts.replaceChildren();
+      for (const shift of stats.shifts) {
+        const row = el('div', undefined, 'duty-status');
+        row.append(el('strong',shift.label), el('span','候補 ' + shift.candidates.length + '名'),
+          el('span','未回答 ' + shift.pending.length + '家庭','muted'));
+        if (shift.candidates.length) row.append(el('span',shift.candidates.join('、'),'candidate-names'));
+        counts.append(row);
       }
+      if (isEvent) counts.append(el('p','本番の当番は終日です。午前・午後の両方に対応できるか確認してください。','muted'));
       const addRole = el('div', undefined, 'row'); const roleInput = document.createElement('input'); roleInput.type = 'text'; roleInput.maxLength = 40; roleInput.placeholder = '役割を追加（例：レッスン見守り）';
       addRole.append(roleInput, button('役割を追加', () => {
         const name = roleInput.value.trim(); if (!name) return;
         if (!allRoles.includes(name)) allRoles.push(name);
         role = name; renderRole();
       }));
-      rolePicker.replaceChildren(addRole);
-      rolePicker.append(pills(allRoles.map(r => [r, r]), role, r => { role = r; renderRole(); }, '当番の役割'));
+      const extra = el('details', undefined, 'plan-fold');
+      extra.append(el('summary','別の役割を追加'), addRole);
+      rolePicker.replaceChildren();
+      if (allRoles.length > 1) rolePicker.append(pills(allRoles.map(r => [r, r]), role, r => { role = r; renderRole(); }, '当番の役割'));
       // Keep the original storage key while presenting one all-day event shift.
-      rolePicker.append(pills(isEvent ? [['午前', '終日']] : [['午前', '午前'], ['午後', '午後']], dutySlot, value => { dutySlot = value; renderRole(); }, '当番の時間帯'));
+      if (!isEvent && divisions.length > 1) rolePicker.append(pills(divisions.map(label => [label,label]), dutySlot, value => { dutySlot = value; renderRole(); }, '当番の時間帯'));
       const options = active('guardians').map(g => [g['保護者ID'], `${g['表示名']}（${dutyOfferLabel(g['保護者ID'],s['予定ID'])}）`]);
       const roleAssignments = data.dutyAssignments.filter(d => {
         if (d['予定ID'] !== s['予定ID'] || d['役割'] !== role || !d['保護者ID']) return false;
@@ -928,11 +1011,12 @@
         const division = String(d['区分'] || '');
         return division.startsWith(`${dutySlot}-`) || (!division.startsWith('午前-') && !division.startsWith('午後-') && dutySlot === '午前');
       });
-      rolePicker.append(guardianSelect('担当を追加', options, '', value => {
+      if (shifts.includes(isEvent ? '終日' : dutySlot)) rolePicker.append(guardianSelect('担当を追加', options, '', value => {
         if (!value || roleAssignments.some(d => d['保護者ID'] === value)) return;
         const assignment = { '予定ID': s['予定ID'], '役割': role, '区分': `${dutySlot}-${crypto.randomUUID()}`, '保護者ID': value };
         data.dutyAssignments.push(assignment); mark('dutyAssignments', dutyKey(assignment)); renderRole();
       }));
+      else rolePicker.append(el('p','実施しない時間帯に当番は追加できません。','muted'));
       for (const assignment of roleAssignments) {
         const guardian = data.masters.guardians.find(g => g['保護者ID'] === assignment['保護者ID']);
         const row = el('div', undefined, 'row'); row.append(el('span', guardian?.['表示名'] || '退籍保護者'), button('外す', () => { assignment['保護者ID'] = ''; mark('dutyAssignments', dutyKey(assignment)); renderRole(); }, undefined, 'danger')); rolePicker.append(row);
@@ -944,10 +1028,18 @@
         const key = `${assignment['役割']}（${slotLabel}）`;
         (result[key] ||= []).push(data.masters.guardians.find(g => g['保護者ID'] === assignment['保護者ID'])?.['表示名'] || '退籍保護者'); return result;
       }, {}));
-      rolePicker.append(el('p', `割当一覧：${assignedByRole.map(([name, names]) => `${name}：${names.join('、')}`).join(' ／ ') || '未設定'}`));
+      if (assigned.length > roleAssignments.length) {
+        const list = el('details',undefined,'plan-fold');
+        list.append(el('summary','すべての割当を見る'));
+        for (const [name, names] of assignedByRole) list.append(el('p',name + '　' + names.join('、')));
+        rolePicker.append(list);
+      }
+      rolePicker.append(extra);
       if (isSelfPractice(s)) rolePicker.append(el('p', missingFor(s).length ? `自主練の不足：${missingFor(s).join('、')}` : '先生・自主練の公開条件を満たしています。', missingFor(s).length ? 'warning' : 'success'));
     };
-    renderRole(); card.append(rolePicker); return card;
+    renderRole(); card.append(rolePicker, offerSummary);
+    if (notes) card.append(notes);
+    return card;
   }
   function renderRoster() {
     const panel = $('panel'); const intro = el('section', undefined, 'card'); intro.append(el('h2', '名簿の管理'), el('p', '現在の名簿を表で直接編集します。保存前は自由に修正・行削除でき、保存後もこの画面には現在の内容だけを表示します。', 'muted'));
@@ -1423,7 +1515,7 @@
     else if (!drafts.length) card.append(el('p','全' + all.length + '件を公開中です。','success'));
     else {
       card.append(el('p','下書き ' + drafts.length + '件を含む全' + all.length + '件が共有日程に表示されます。'));
-      for (const s of drafts) card.append(button(sessionLabel(s) + '　編集 ›',() => editSession(s),undefined,'draft-link'));
+      for (const s of drafts) card.append(button(sessionLabel(s) + '　編集 ›',() => editSession(s, 'edit'),undefined,'draft-link'));
     }
     if (items.length) {
       card.append(el('h3','公開するには次の項目を設定してください'));

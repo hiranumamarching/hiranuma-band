@@ -115,3 +115,36 @@
  #utility-tabs:not([hidden]) { grid-template-columns:1fr 1fr; }
  .event-links button { font-size:.81rem; }
 }
+
+/* 予定詳細は選択した操作だけを表示する */
+.plan-title { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.plan-title h2 { font-size:1.1rem; margin:0; }
+.plan-views { grid-template-columns:1fr 1fr 1.3fr; margin:12px 0 16px; }
+.plan-views button { min-height:44px; }
+.plan-meta { margin:2px 0; font-size:.92rem; color:var(--muted); }
+.plan-card .participation-grid { margin:12px 0; padding-block:10px; row-gap:7px; }
+.plan-card .participation-detail details,.plan-fold { margin:0; padding:0; border-top:1px solid var(--line); }
+.plan-card .participation-detail summary,.plan-fold > summary { min-height:48px; align-content:center; color:var(--navy); font-weight:600; cursor:pointer; font-size:.92rem; }
+.plan-edit input[type=date],.plan-edit input[type=time],.plan-duty select { min-width:0; max-width:100%; width:100%; box-sizing:border-box; }
+.plan-edit input[type=date],.plan-edit input[type=time] { appearance:none; min-height:44px; background:white; }
+.duty-status { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:4px 12px; padding:9px 0; border-bottom:1px solid var(--line); font-size:.9rem; }
+.candidate-names { grid-column:2 / -1; }
+.plan-duty .pills { margin:12px 0; }
+.plan-duty .pills button { flex:1; }
+.plan-duty .plan-fold { margin-top:8px; }
+.edit-group > summary { display:flex; align-items:center; gap:8px; line-height:1.4; padding-block:12px; }
+.edit-group > summary::-webkit-details-marker { display:none; }
+.edit-group > summary span { flex:1; text-align:right; font-size:.87rem; color:var(--muted); font-weight:400; }
+.edit-group > summary::after { content:'›'; font-size:1.3rem; line-height:1; }
+.edit-group[open] > summary::after { transform:rotate(90deg); }
+.edit-group[open] { padding-bottom:14px; }
+.edit-group .slot { margin:10px 0 0; }
+.edit-group h3 { font-size:.98rem; margin:10px 0 4px; }
+.edit-group .pills { gap:5px; margin:6px 0 10px; }
+.edit-group .pills button { min-height:44px; font-size:.88rem; padding:5px 9px; border-radius:10px; }
+.edit-group .session-times .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.edit-group .grid label { min-width:0; margin:0; }
+.edit-group .session-times .plan-fold { margin-top:12px; }
+.plan-delete > summary { color:var(--red); font-weight:500; }
+.edit-group.attention > summary span { color:var(--amber); }
+.plan-fold .day-schedule > h3:first-child { display:none; }
