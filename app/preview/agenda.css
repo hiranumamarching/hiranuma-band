@@ -74,7 +74,7 @@
  .app-shell #workspace.save-needed > .toolbar {top:env(safe-area-inset-top,0px)}
 }
 #save-state { white-space:pre-line; }
-.app-shell #workspace.save-needed.event-view > .toolbar { position:static; }
+
 
 /* 日常操作を1段にまとめ、補助メニューは必要な時だけ開く。 */
 .app-shell #tabs { display:grid; grid-template-columns:1.3fr 1fr .85fr; gap:5px; }
@@ -148,3 +148,37 @@
 .plan-delete > summary { color:var(--red); font-weight:500; }
 .edit-group.attention > summary span { color:var(--amber); }
 .plan-fold .day-schedule > h3:first-child { display:none; }
+
+/* 本番は進行一覧から1項目ずつ開く。保存は共通の上部バーに集約。 */
+.event-selector .event-toolbar { position:static; border:none; padding:6px 0; scroll-margin-top:100px; }
+.event-selector .event-view-tabs .pills { padding:3px; background:#e7ebf5; border:0; border-radius:12px; grid-template-columns:1.3fr 1fr 1fr; gap:3px; }
+.event-selector .event-view-tabs button { background:transparent; border:0; font-size:.9rem; padding:6px 1px; }
+.event-selector .event-view-tabs button[aria-pressed=true] { background:white; color:var(--navy); font-weight:700; box-shadow:0 1px 4px #15285124; }
+.event-times { margin:6px 0 10px; font-size:.86rem; font-variant-numeric:tabular-nums; color:var(--muted); }
+.event-selector .event-basic,.event-selector .event-preview { margin:0; }
+.event-basic > summary span { color:var(--muted); margin-left:10px; font-size:.84rem; font-weight:400; }
+.event-selector .event-heading .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.event-heading .grid label { min-width:0; }
+.event-heading .grid label:nth-child(-n+2) { grid-column:1/-1; }
+.event-selector :is(input[type=date],input[type=time],select) { width:100%; min-width:0; max-width:100%; min-height:44px; }
+.event-selector :is(input[type=date],input[type=time]) { appearance:none; background:#fff; }
+.event-selector .event-actions { padding:8px 0 12px; gap:6px; }
+.event-actions > button { flex:1; border-radius:10px; padding:6px 4px; min-height:44px; font-size:.9rem; }
+.program-line { display:flex; align-items:center; gap:4px; border-top:1px solid var(--line); }
+.program-line button { padding:5px; min-height:44px; min-width:40px; }
+.program-line .program-entry { flex:1; min-width:0; display:grid; grid-template-columns:4.1rem minmax(0,1fr) auto; align-items:baseline; gap:2px 6px; text-align:left; border:none; border-radius:0; padding:12px 2px; overflow-wrap:anywhere; }
+.program-entry strong { font-size:.92rem; color:var(--navy); font-variant-numeric:tabular-nums; }
+.program-entry span { font-weight:600; white-space:pre-line; }
+.program-entry small { grid-column:2; font-size:.83rem; }
+.program-entry::after { content:'›'; grid-column:3; grid-row:1; color:var(--muted); }
+.program-line[draggable=true] { cursor:grab; }
+.event-bulk,.event-layout > button:last-child:not(.primary) { margin:12px 0; width:100%; min-height:44px; font-size:.9rem; color:var(--navy); }
+.event-workspace .timeline-item > details,.event-workspace .stage-editor details,.event-workspace .layout-settings { border-top:1px solid var(--line); margin:6px 0; padding:0; }
+.event-workspace summary { min-height:44px; cursor:pointer; align-content:center; color:var(--navy); font-size:.92rem; font-weight:600; }
+.event-workspace .stage-editor { padding:0; border:0; }
+.event-workspace .timeline-item textarea { min-height:72px; }
+.event-workspace .timeline-item label { min-width:0; }
+.event-workspace .timeline-item .plan-delete summary { color:var(--red); }
+.event-layout { padding-top:8px; }
+.event-layout .layout-open-editor { margin:8px 0; }
+@media(max-width:430px) { .event-selector.card { padding:12px; } }
