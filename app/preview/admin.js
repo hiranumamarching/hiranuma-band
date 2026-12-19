@@ -17,8 +17,8 @@
   const timeFields = BandPracticePlan.timeKeys;
   const protectedTimes = new Map(), practiceNotices = new Map(), practiceSlotDrafts = new Map();
   const today = new Date();
-  let monthId = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-  let tab = 'plan', rosterTab = 'families', data, busy = false, monthDirty = false, rosterDirty = false, deadlineDraft, rosterDraft = [];
+  let monthId = window.WinterSample?.month || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  let tab = window.WinterSample ? 'event' : 'plan', rosterTab = 'families', data, busy = false, monthDirty = false, rosterDirty = false, deadlineDraft, rosterDraft = [];
   const dutyKey = r => [r['予定ID'], r['役割'], r['区分']].join('|');
   const availabilityKey = r => [r['先生ID'], r['予定ID'], r['枠']].join('|');
   const proxyEditing = new Set();
@@ -1355,7 +1355,7 @@
     timeFields.forEach(key => essentials.append(field(key + '（未定可）', session[key], value => { session[key] = value; mark('sessions', sessionId); }, 'time')));
     heading.append(essentials, el('p', '時刻の空欄は「未定」で保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => { session[key] = ''; }); mark('sessions', sessionId); render(); }), placePicker(session, () => render()), field('共有備考', session['備考'], value => { session['備考'] = value; mark('sessions', sessionId); }, 'textarea'));
 
-    let view=eventViews.get(sessionId)||'day';
+    let view=eventViews.get(sessionId)||(['stage','layout'].includes(window.WinterSample?.view)?window.WinterSample.view:'day');
     const timeline=data.timelineItems.filter(item=>item['予定ID']===sessionId);
     const toolbar=el('div',undefined,'event-toolbar');const tabsBox=el('div',undefined,'event-view-tabs');const actions=el('div',undefined,'event-actions');const body=el('div');
     const rows=()=>timeline.filter(item=>item['有効']!==false && (view==='stage'?item.scope==='ステージ進行':item.scope!=='ステージ進行')).sort((a,b)=>(a['日区分']==='前日'?0:1)-(b['日区分']==='前日'?0:1)||(view==='stage'?Number(a['並び順']||0)-Number(b['並び順']||0):BandShared.compareTimeline(a,b)));

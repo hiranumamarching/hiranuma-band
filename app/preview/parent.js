@@ -2,7 +2,7 @@
 (() => {
   const api = BandAPI.create('k');
   const $ = id => document.getElementById(id);
-  const state = { data: undefined, monthId: '', guardianId: '', tab: 'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: '', cardSession: '', openSessions: new Set() };
+  const state = { data: undefined, monthId: '', guardianId: '', tab: window.WinterSample?'card':'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: window.WinterSample?.person||'', cardSession: '', openSessions: new Set() };
   const tabs = [['input', '出欠・当番回答'], ['share', '予定を見る'], ['guide', '当番・本番ガイド'], ['card', '個人カード']];
   const attendanceKey = (memberId, sessionId) => `${memberId}|${sessionId}`;
   const offerKey = (guardianId, sessionId) => `${guardianId}|${sessionId}`;
@@ -308,6 +308,29 @@
     if (!people.some(([id]) => id === state.cardPerson)) state.cardPerson = people[0]?.[0] || '';
     panel.append(pills(sessions.map(session => [session['予定ID'], `${session['日付']} ${(data.events || []).find(event => event['予定ID'] === session['予定ID'])?.['本番名'] || '本番名未設定'}`]), state.cardSession, id => { state.cardSession = id; render(); }, '個人カードの本番'), pills(people, state.cardPerson, id => { state.cardPerson = id; render(); }, '個人カードの対象'));
     const event = (data.events || []).find(event => event['予定ID'] === state.cardSession);
+    if (window.WinterSample) {
+      const who = people.find(([id])=>id===state.cardPerson)?.[1];
+      const summary = el('section',undefined,'card');
+      summary.append(el('h2',who+'の担当早見表'));
+      const duties = data.timelineItems.filter(t=>t['予定ID']===state.cardSession && t.scope==='当日進行' &&
+        String(t['担当']||'').split(',').includes(state.cardPerson));
+      const cues = data.stageItems.filter(t=>t.sessionId===state.cardSession && t.roles?.[state.cardPerson]?.length)
+        .sort(BandShared.stageOrder);
+      if (!cues.length) duties.forEach(d=>summary.append(el('p',d['時刻']+'　'+d['内容'])));
+      for (const cue of cues) {
+        const line = el('details',undefined,'family-notes');
+        const label = el('summary',cue.title);
+        label.append(el('div',cue.roles[state.cardPerson].join('・'),'success'));
+        const layout = data.layouts.find(l=>l.id===cue.stage.layoutId && l.sessionId===cue.sessionId);
+        if (layout) {
+          line.append(label);
+          BandShared.renderLayout(line,layout);
+          summary.append(line);
+        } else summary.append(el('p',cue.title+'　'+cue.roles[state.cardPerson].join('・')));
+      }
+      if (!cues.length && !duties.length) summary.append(el('p','担当の登録はありません。'));
+      panel.append(summary);
+    }
     const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${event[key]}`)); }); panel.append(info);
     const dayCard = el('section', undefined, 'card');
     BandShared.renderDaySchedule(dayCard, sessions.find(session => session['予定ID'] === state.cardSession), data.daySchedule || [], data.places || []); panel.append(dayCard);
