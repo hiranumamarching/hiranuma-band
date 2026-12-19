@@ -20,7 +20,7 @@ window.BandAPI = (() => {
     }
     let endpoint = storageGet(endpointKey) || defaultEndpoint;
     const inviteLabel = role === 'a' ? '管理者' : role === 't' ? '先生' : '保護者';
-    let revision = null, pending = null;
+    let revision = null, pending = null, answerVersions;
     return {
       acceptRevision(value) { revision = value; pending = null; },
       get endpoint() { return endpoint; },
@@ -34,18 +34,29 @@ window.BandAPI = (() => {
         const input = JSON.stringify({action, payload});
         if (!read && revision === null) throw new Error('最新の画面を読み込んでから保存してください。');
         if (!read && pending && pending.input !== input) { const e = new Error('前回の保存結果を先に確認してください。入力は保持しています。'); e.code = 'recovery_required'; throw e; }
-        if (!read && !pending) pending = {input, expectedRevision: revision, requestId: crypto.randomUUID()};
-        const metadata = read ? {} : {expectedRevision:pending.expectedRevision, requestId:pending.requestId};
+        if (!read && !pending) {
+          const rows = action === 'save_parent_month' ? [...(payload.attendance || []), ...(payload.dutyOffers || [])] :
+            action === 'save_teacher_availability' ? payload.records : null;
+          const expectedAnswers = rows && answerVersions ?
+            Object.fromEntries(rows.map(row => [row.sessionId, answerVersions[row.sessionId]])) : undefined;
+          pending = {input, expectedRevision: revision, requestId: crypto.randomUUID(), expectedAnswers};
+        }
+        const metadata = read ? {} : {expectedRevision:pending.expectedRevision, requestId:pending.requestId, expectedAnswers:pending.expectedAnswers};
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 45000);
         try {
           const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ ...payload, ...metadata, action, [role]: token }), credentials: 'omit', redirect: 'follow', signal: controller.signal });
           if (!response.ok) throw new Error('接続できません。GASのデプロイ設定を確認してください。');
           const result = await response.json();
-          if (!result.ok) { const error = new Error(result.message || '処理に失敗しました。'); error.code = result.error; throw error; }
+          if (!result.ok) {
+            // 保存開始前の拒否をサーバーが明示したときだけ、修正した内容を新規送信できる。
+            if (!read && pending && result.rejectedRequestId === pending.requestId) pending = null;
+            const error = new Error(result.message || '処理に失敗しました。'); error.code = result.error; throw error;
+          }
           if (result.data?._protocol !== 1 || typeof result.data._revision !== 'string') { const e = new Error('保存APIの競合保護が未更新です。管理者に確認してください。'); e.code='upgrade_required'; throw e; }
-          if (!read) { revision = result.data._revision; pending = null; }
+          if (!read && pending?.requestId === metadata.requestId) { revision = result.data._revision; pending = null; answerVersions = undefined; }
           else if (revision === null || (role !== 'a' && action.endsWith('_bootstrap'))) revision = result.data._revision;
+          if (action === 'parent_bootstrap' || action === 'teacher_bootstrap') answerVersions = result.data._answerVersions;
           return result.data;
         } catch (error) {
           if (error.name === 'AbortError') throw new Error('応答を確認できませんでした。保存された可能性があります。再読み込みして状態を確認してください。');

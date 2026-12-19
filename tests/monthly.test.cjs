@@ -11,9 +11,9 @@ function checklist(h, id) { h.admin('admin_save_selfpractice', { records: [{ '�
 function assignment(h, id, guardian, division = '主', role = '見守り') { h.admin('admin_save_duty_assignments', { records: [{ '予定ID': id, '役割': role, '区分': division, '保護者ID': guardian }] }); }
 function parent(h, id = 'H001') { const household = h.context.readTable_('m_households').find(r => r['家庭ID'] === id); return h.post({ action: 'parent_bootstrap', k: household['招待トークン'] }); }
 
-test('初期化はダミーのみ・再実行は追記しない・新sessions17列', () => {
+test('初期化はダミーのみ・再実行は追記しない・集合場所IDを含むsessions18列', () => {
   const h = fresh(); const count = h.writes; h.context.setupBandDatabase(); assert.equal(h.writes, count);
-  const columns = h.sheets.get('sessions').rows[0]; assert.equal(columns.length, 17); assert(!columns.includes('staffing')); assert(columns.includes('実施有無_am')); assert(columns.includes('担当先生ID_pm'));
+  const columns = h.sheets.get('sessions').rows[0]; assert.equal(columns.length, 18); assert.equal(columns[17], '集合場所ID'); assert(!columns.includes('staffing')); assert(columns.includes('実施有無_am')); assert(columns.includes('担当先生ID_pm'));
   assert.equal(bootstrap(h).masters.teachers.length, 4);
   assert.deepEqual(bootstrap(h).masters.places.map(p => p['名称']), ['平沼小学校']);
   const initial = bootstrap(h).sessions[0]; assert.deepEqual([initial['集合'], initial['開始'], initial['終了'], initial['解散']], ['09:45', '10:00', '15:00', '15:15']);
@@ -78,7 +78,9 @@ test('本番の進行項目は追記保存し、削除後は最新の無効行�
   assert.equal(bootstrap(h).timelineItems.length, 1);
   h.admin('admin_save_timeline_items', { records: [{ ...item, '有効': false }] });
   assert.equal(bootstrap(h).timelineItems.length, 0);
-  assert.equal(h.sheets.get('timeline_items').rows[0].at(-1), '有効');
+  const rows = h.sheets.get('timeline_items').rows;
+  assert.deepEqual(rows[0].slice(-2), ['有効', 'stageJSON']);
+  assert.deepEqual(rows.slice(1).map(row => row[rows[0].indexOf('有効')]), [true, false]);
 });
 
 test('進行項目の有効列は既存の行を残して移行する', () => {
@@ -116,10 +118,14 @@ test('旧スキーマ移行は既存列/行を保存・両枠コピー・本番P
   sheet.rows = [['予定ID','月ID','日付','種別','staffing','担当先生ID','集合','開始','終了','解散','場所ID','確定状態','備考'], ['OLD','2026-09','2026-09-05','通常練習','先生あり','T001','09:30','10:00','15:00','15:30','P001','公開',''], ['EVENT','2026-09','2026-09-06','本番','自主練','','09:30','10:00','15:00','15:30','P001','公開','']];
   const old = structuredClone(sheet.rows);
   assert.throws(() => h.admin('admin_create_month', { monthId: '2026-10' }), /migrateSessionsSchema/);
-  const result = h.context.migrateSessionsSchema(); assert.equal(result.columnsAdded, 6); assert.equal(result.sessionsMigrated, 2);
+  const result = h.context.migrateSessionsSchema(); assert.equal(result.columnsAdded, 7); assert.equal(result.sessionsMigrated, 2);
+  assert.deepEqual(sheet.rows[0].slice(old[0].length), [
+    '実施有無_am', 'staffing_am', '担当先生ID_am', '実施有無_pm', 'staffing_pm', '担当先生ID_pm', '集合場所ID'
+  ]);
   assert.deepEqual(sheet.rows[0].slice(0, 13), old[0]); assert.deepEqual(sheet.rows[1], old[1]); assert.deepEqual(sheet.rows[2], old[2]);
   const rows = bootstrap(h).sessions; assert.equal(rows[0].staffing_pm, '先生あり'); assert.equal(rows[0]['担当先生ID_pm'], 'T001'); assert.equal(rows[1].staffing_pm, '');
-  assert(!('staffing' in rows[0])); assert.equal(h.context.migrateSessionsSchema().sessionsMigrated, 0);
+  assert(!('staffing' in rows[0])); const again = h.context.migrateSessionsSchema();
+  assert.equal(again.sessionsMigrated, 0); assert.equal(again.columnsAdded, 0);
 });
 
 test('月作成:土曜自動生成・前月時刻引継ぎ・重複禁止・締切更新追記', () => {
@@ -173,9 +179,13 @@ test('同じ役割に当番を複数追加でき、公開データに時間帯�
   assert(parent(h).data.dutyAssignments.every(row => '区分' in row));
 });
 
-for (const afternoon of [true, false]) test(`${afternoon ? '午後' : '午前'}だけ自主練でも4条件必須・同じ保護者は1名・施設申請は任意`, () => {
+for (const afternoon of [true, false]) test(`${afternoon ? '午後' : '午前'}だけ自主練でも緊急連絡先と異なる当番2名が必要・施設申請は任意`, () => {
   const h = fresh(); const s = selfPractice(h, afternoon);
-  assert.throws(() => h.admin('admin_publish_month', { monthId: '2026-09' }), /当番2名/);
+  assert.throws(() => h.admin('admin_publish_month', { monthId: '2026-09' }), error => {
+    assert.match(error.message, /緊急連絡先/);
+    assert.match(error.message, /当番2名/);
+    return true;
+  });
   checklist(h, s['予定ID']); assignment(h, s['予定ID'], 'G001'); assignment(h, s['予定ID'], 'G001', '副');
   assert.throws(() => h.admin('admin_publish_month', { monthId: '2026-09' }), /当番2名/);
   assignment(h, s['予定ID'], 'G002', '副'); h.admin('admin_publish_month', { monthId: '2026-09' }); assert.equal(parent(h).data.sessions.length, 4);

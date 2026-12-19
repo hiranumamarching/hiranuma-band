@@ -1,0 +1,77 @@
+/* 管理者用の日程一覧 */
+.app-shell .preview-notice { margin: 4px auto; padding: 0 16px; max-width: 928px; background:transparent; border:none; }
+.preview-notice > summary, .tools summary, .agenda-past summary { color:var(--navy); cursor:pointer; min-height:44px; align-content:center; }
+.app-shell main.shell { padding-top:0; }
+.app-shell #workspace > .toolbar { display:flex; gap:6px 12px; padding:0; margin:0; border:none; background:none; }
+.app-shell #workspace > .toolbar strong,.app-shell #save-state { width:auto; font-size:.83rem; }
+.app-shell #workspace #save { flex:none; font-size:.85rem; padding:6px 10px; }
+.app-shell .admin-main-tabs { margin:0; padding:10px 0; }
+#utility-tabs:empty, #message:empty { display:none; }
+.agenda-nav, .agenda-head, .agenda-main, .agenda-foot { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; }
+.agenda-nav { justify-content:space-between; font-size:1.15rem; }
+.agenda-nav button { padding:0; width:44px; font-size:1.5rem; line-height:1; }
+.agenda-filters { display:grid; grid-template-columns:repeat(4,1fr); background:#e7ebf5; border-radius:12px; padding:3px; margin:10px 0 14px; }
+.agenda-filters button { padding:4px; font-size:.9rem; border:none; background:transparent; border-radius:9px; }
+.agenda-filters button[aria-pressed=true] { background:white; color:var(--navy); font-weight:700; box-shadow:0 1px 4px #15285124; }
+.agenda-row { --accent:#2758a5; --tint:#e9f1ff; width:100%; display:grid; gap:4px; margin:0 0 10px; border-radius:14px; border-left:5px solid var(--accent); padding:12px 16px; text-align:left; line-height:1.45; font-variant-numeric:tabular-nums; }
+.agenda-row[data-kind="本番"] { --accent:#aa354b; --tint:#fcebf0; }
+.agenda-row[data-kind="自主練"] { --accent:#126952; --tint:#def5ee; }
+.agenda-row[data-kind="その他"] { --accent:#625582; --tint:#f0eefa; }
+.agenda-head, .agenda-sub, .agenda-foot { font-size:.84rem; }
+.agenda-head strong { font-size:1.12rem; }
+.agenda-kind { background:var(--tint); color:var(--accent); padding:2px 8px; font-weight:700; border-radius:6px; }
+.agenda-today { color:var(--navy); font-weight:700; }
+.agenda-arrow { margin-left:auto; font-size:1.45rem; color:#586684; line-height:1; }
+.agenda-main strong { font-size:1.06rem; }
+.agenda-sub, .agenda-foot { color:#47536a; }
+.agenda-foot { border-top:1px solid #e5e9f2; margin-top:4px; padding-top:7px; justify-content:space-between; }
+.agenda-alert { color:#944100; font-weight:600; }
+.tools, .agenda-past { margin:12px 0; }
+.plan-card hr { border:none; border-top:1px solid var(--line); margin:24px 0; }
+@media(max-width:700px) {
+ .app-shell .app-header { padding:calc(8px + env(safe-area-inset-top,0px)) 0 8px; }
+ .app-brand img { width:38px; height:38px; }
+ .app-brand h1 { font-size:1.15rem; }
+ .app-shell .preview-notice { margin:0; }
+ .app-shell #workspace.agenda-view > .toolbar strong { display:none; }
+ .app-shell #workspace #save { margin-left:auto; }
+ .app-shell #workspace > .toolbar { gap:5px; }
+ .agenda-row { padding:11px 12px; }
+ .plan-card.card { padding:10px; }
+ .plan-card .card { padding:10px; }
+}
+.participation-grid {
+  display:grid; grid-template-columns:1fr 1fr 1fr 1.15fr 1.3fr;
+  border-top:1px solid #e5e9f2; margin-top:4px; padding:6px 0 2px;
+  text-align:center; font-size:.86rem; font-variant-numeric:tabular-nums; row-gap:3px;
+}
+.participation-grid .stat-label { font-size:.76rem; color:#566078; }
+.participation-grid > span:nth-child(5n+1) { text-align:left; }
+.participation-grid > span:nth-child(5n) { border-left:1px solid #dce2ed; }
+.participation-detail summary { min-height:44px; cursor:pointer; align-content:center; font-weight:600; color:var(--navy); }
+.participation-detail p { font-size:.9rem; margin:6px 0; }
+.agenda-row .agenda-alert { color:#944100; }
+@media(max-width:360px) { .participation-grid .stat-label { font-size:.71rem; } }
+.schedule-state { display:inline-block; padding:2px 7px; border-radius:6px; font-size:.77rem; font-weight:650; white-space:nowrap; }
+.schedule-state.live { color:#12604b; background:#e0f5ed; }
+.schedule-state.draft { color:#4c506a; background:#eceef6; }
+.schedule-state.pending { color:#904200; background:#fff0d8; }
+#operation-result { margin:10px 0; background:#e3f5ed; color:#155440; border-radius:10px; padding:10px 12px; font-size:.91rem; }
+.app-shell #workspace.save-needed > .toolbar { position:sticky; top:0; z-index:4; background:#fff8ec; padding:8px; border:1px solid #f3daaf; color:#843d00; }
+#workspace.save-needed :is(input,button,select,textarea) { scroll-margin-top:120px; }
+#go-publish { margin-left:auto; color:var(--navy); font-size:.86rem; font-weight:600; }
+.action-review { overflow-wrap:anywhere; color:var(--ink); }
+.action-review ul { padding:10px 12px 10px 30px; background:#f1f4fa; border-radius:10px; }
+.action-review li { margin:5px 0; }
+.action-review .muted { font-size:.86rem; }
+.review-buttons { display:flex; gap:8px; flex-wrap:wrap; }
+.review-buttons button { flex:1 0 auto; border-radius:12px; }
+.review-buttons .danger { background:#ac2535; color:white; border-color:#ac2535; }
+.draft-link { width:100%; text-align:left; padding:10px; margin-bottom:10px; border-radius:10px; color:var(--navy); }
+@media(max-width:700px) {
+ .app-shell #workspace.save-needed > .toolbar strong {display:none}
+ .app-shell #workspace.save-needed #save-state { flex:1; min-width:110px; }
+ .app-shell #workspace.save-needed > .toolbar {top:env(safe-area-inset-top,0px)}
+}
+#save-state { white-space:pre-line; }
+.app-shell #workspace.save-needed.event-view > .toolbar { position:static; }

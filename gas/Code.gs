@@ -35,7 +35,15 @@ function doPost(e) {
 
 function handleRead_(request) {
   // 公開予定と当番の読み取り途中に下書き保存が割り込まないようにする。
-  return withWriteLock_(function() { const result = readAuthorized_(request); result.data._revision = databaseRevision_(); result.data._protocol = 1; return result; });
+  return withWriteLock_(function() {
+    const result = readAuthorized_(request);
+    result.data._revision = databaseRevision_();
+    result.data._protocol = 1;
+    if (request.action === 'parent_bootstrap' || request.action === 'teacher_bootstrap') {
+      result.data._answerVersions = answerVersions_(result.data);
+    }
+    return result;
+  });
 }
 
 function readAuthorized_(request) {
@@ -61,15 +69,14 @@ function readAuthorized_(request) {
   }
 }
 
-function dispatchWrite_(request) {
-  const auth = authorize_(request);
+function dispatchWrite_(request, auth, answers) {
   switch (request.action) {
     case 'save_teacher_availability':
       requireRole_(auth, 'teacher');
-      return { ok: true, data: saveTeacherAvailability_(auth, request) };
+      return { ok: true, data: saveTeacherAvailability_(auth, request, answers) };
     case 'save_parent_month':
       requireRole_(auth, 'parent');
-      return { ok: true, data: saveParentMonth_(auth, request) };
+      return { ok: true, data: saveParentMonth_(auth, request, answers) };
     case 'admin_create_month':
     case 'admin_save_month':
     case 'admin_delete_session':
@@ -100,7 +107,7 @@ function dispatchWrite_(request) {
   }
 }
 
-function parentBootstrap_(auth) {
+function parentAnswers_(auth) {
   const householdId = auth.household['家庭ID'];
   const household = withoutKeys_(auth.household, ['招待トークン']);
   const latestHousehold = latestRows_(readTable_('m_households'), function(row) { return row['家庭ID']; }).find(function(row) { return row['家庭ID'] === householdId; });
@@ -111,7 +118,6 @@ function parentBootstrap_(auth) {
   const guardians = latestRows_(readTable_('m_guardians'), function(row) { return row['保護者ID']; }).filter(function(row) {
     return row['家庭ID'] === householdId && asBoolean_(row['在籍']);
   });
-  const sessions = publishedSessions_();
   const inputSessions = activeSessions_();
   const attendanceLatest = latestRows_(readTable_('attendance'), function(row) {
     return row['子どもID'] + '|' + row['予定ID'];
@@ -125,25 +131,28 @@ function parentBootstrap_(auth) {
   const ownDutyOffers = dutyLatest.filter(function(row) { return !!guardianIds[row['保護者ID']]; });
 
   return {
+    household: household, guardians: guardians, members: members,
+    months: latestRows_(readTable_('months'), function(row) { return row['月ID']; }),
+    inputSessions: inputSessions, attendance: ownAttendance, dutyOffers: ownDutyOffers
+  };
+}
+
+function parentBootstrap_(auth) {
+  const answers = parentAnswers_(auth);
+  const sessions = publishedSessions_();
+  return Object.assign(answers, {
     performanceVersion: 2,
     stageItems:teacherPublishedStage_(),
-    household: household,
-    guardians: guardians,
-    members: members,
-    months: latestRows_(readTable_('months'), function(row) { return row['月ID']; }),
     sessions: sessions,
     layouts: publicLayouts_(sessions),
     daySchedule: publicDaySchedule_(sessions),
     events: publicEventNames_(sessions),
-    inputSessions: inputSessions,
-    attendance: ownAttendance,
-    dutyOffers: ownDutyOffers,
     attendanceCounts: attendanceCounts_(sessions),
     dutyAssignments: publicDutyAssignments_(sessions),
-    places: placesForReferences_(sessions.concat(inputSessions), publicDaySchedule_(sessions)),
+    places: placesForReferences_(sessions.concat(answers.inputSessions), publicDaySchedule_(sessions)),
     teachers: publicTeachers_(),
     references: referenceSources_(false)
-  };
+  });
 }
 
 function parentCard_(auth, sessionId) {
@@ -175,7 +184,7 @@ function parentCard_(auth, sessionId) {
   };
 }
 
-function teacherBootstrap_(auth) {
+function teacherAnswers_(auth) {
   const months = latestRows_(readTable_('months'), function(row) { return row['月ID']; });
   const monthMap = indexBy_(months, '月ID');
   const sessions = activeSessions_().filter(function(row) {
@@ -185,18 +194,22 @@ function teacherBootstrap_(auth) {
     return row['先生ID'] + '|' + row['予定ID'] + '|' + row['枠'];
   }).filter(function(row) { return row['先生ID'] === auth.teacher['先生ID']; });
   return {
+    teacher: withoutKeys_(auth.teacher, ['招待トークン']),
+    months: months, sessions: sessions, availability: availability
+  };
+}
+
+function teacherBootstrap_(auth) {
+  const answers = teacherAnswers_(auth);
+  return Object.assign(answers, {
     publishedEvents:publicEventNames_(publishedSessions_()),
     publishedSessions:publishedSessions_(),
     layouts:publicLayouts_(publishedSessions_()),
     daySchedule:publicDaySchedule_(publishedSessions_()),
     stageItems:teacherPublishedStage_(),
-    teacher: withoutKeys_(auth.teacher, ['招待トークン']),
-    months: months,
-    sessions: sessions,
-    places: placesForReferences_(sessions),
-    availability: availability,
+    places: placesForReferences_(answers.sessions),
     now: new Date().toISOString()
-  };
+  });
 }
 
 function adminBootstrap_() {
@@ -233,11 +246,11 @@ function adminBootstrap_() {
   };
 }
 
-function saveTeacherAvailability_(auth, request) {
+function saveTeacherAvailability_(auth, request, answers) {
   const rows = Array.isArray(request.records) ? request.records : [];
   if (!rows.length) throw apiError_(API_ERROR.INVALID_REQUEST, '可否の入力がありません。');
-  const sessions = indexBy_(activeSessions_(), '予定ID');
-  const monthMap = indexBy_(latestRows_(readTable_('months'), function(row) { return row['月ID']; }), '月ID');
+  const sessions = indexBy_(answers.sessions, '予定ID');
+  const monthMap = indexBy_(answers.months, '月ID');
   const teacherId = auth.teacher['先生ID'];
   const records = rows.map(function(row) {
     const session = sessions[row.sessionId];
@@ -255,20 +268,19 @@ function saveTeacherAvailability_(auth, request) {
   return { saved: records.length };
 }
 
-function saveParentMonth_(auth, request) {
+function saveParentMonth_(auth, request, answers) {
   return withWriteLock_(function() {
   const attendanceRows = Array.isArray(request.attendance) ? request.attendance : [];
   const dutyRows = Array.isArray(request.dutyOffers) ? request.dutyOffers : [];
   if(dutyRows.length){const sheet=getDatabase_().getSheetByName('duty_offers');const headers=sheet.getRange(1,1,1,sheet.getLastColumn()).getValues()[0];if(!headers.includes('午前可否')||!headers.includes('午後可否'))throw apiError_(API_ERROR.NOT_CONFIGURED,'当番時間帯の保存列の更新が必要です。');}
   if (!attendanceRows.length && !dutyRows.length) throw apiError_(API_ERROR.INVALID_REQUEST, '送信する入力がありません。');
-  const householdId = auth.household['家庭ID'];
-  const memberMap = indexBy_(latestRows_(readTable_('m_members'), function(row) { return row['子どもID']; }).filter(function(row) { return row['家庭ID'] === householdId && asBoolean_(row['在籍']); }), '子どもID');
-  const guardianMap = indexBy_(latestRows_(readTable_('m_guardians'), function(row) { return row['保護者ID']; }).filter(function(row) { return row['家庭ID'] === householdId && asBoolean_(row['在籍']); }), '保護者ID');
-  const sessions = indexBy_(activeSessions_(), '予定ID');
-  const months = indexBy_(latestRows_(readTable_('months'), function(row) { return row['月ID']; }), '月ID');
+  const memberMap = indexBy_(answers.members, '子どもID');
+  const guardianMap = indexBy_(answers.guardians, '保護者ID');
+  const sessions = indexBy_(answers.inputSessions, '予定ID');
+  const months = indexBy_(answers.months, '月ID');
   const fallbackGuardianId = Object.keys(guardianMap)[0] || '';
-  const priorAttendance = keyedRows_(latestRows_(readTable_('attendance'), function(row) { return row['子どもID'] + '|' + row['予定ID']; }), function(row) { return row['子どもID'] + '|' + row['予定ID']; });
-  const priorOffers = keyedRows_(latestRows_(readTable_('duty_offers'), function(row) { return row['保護者ID'] + '|' + row['予定ID']; }), function(row) { return row['保護者ID'] + '|' + row['予定ID']; });
+  const priorAttendance = keyedRows_(answers.attendance, function(row) { return row['子どもID'] + '|' + row['予定ID']; });
+  const priorOffers = keyedRows_(answers.dutyOffers, function(row) { return row['保護者ID'] + '|' + row['予定ID']; });
   const attendance = attendanceRows.map(function(row) {
     const session = sessions[row.sessionId];
     if (!memberMap[row.memberId] || !session) throw apiError_(API_ERROR.FORBIDDEN, 'この家庭では送信できない子どもまたは予定です。');
@@ -720,7 +732,9 @@ function appendObjects_(sheetName, records) {
   if (sheetName === 'sessions') ensureSessionsSchema_();
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const rows = records.map(function(record) { return headers.map(function(header) { return sheetLiteral_(record[header] === undefined ? '' : record[header]); }); });
-  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, headers.length).setValues(rows);
+  const range = sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, headers.length);
+  if (reserveWrite_) reserveWrite_();
+  range.setValues(rows);
 }
 
 function getDatabase_() {
@@ -1274,8 +1288,38 @@ function projectTimelinePlace_(item, row) {
   if (stage && typeof stage.placeText === 'string') row['場所自由入力'] = stage.placeText;
 }
 
-// Conservative whole-database compare-and-swap. Reserve before writing so a
-// partial failure cannot be retried blindly. All nested writers share this lock.
+// 回答画面に渡した本人の情報だけを予定別に比較する。他家庭の集計は除外。
+function digestJson_(value) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(value)).map(function(b) {
+    return ('0' + ((b + 256) % 256).toString(16)).slice(-2);
+  }).join('');
+}
+
+function answerVersions_(data) {
+  const versions = Object.create(null);
+  const months = indexBy_(data.months, '月ID');
+  const subject = data.teacher || [data.household, data.members, data.guardians];
+  const answers = data.availability || data.attendance.concat(data.dutyOffers);
+  (data.inputSessions || data.sessions).forEach(function(session) {
+    const id = session['予定ID'];
+    const own = answers.filter(function(row) { return row['予定ID'] === id; });
+    versions[id] = digestJson_([subject, months[session['月ID']], session, own]);
+  });
+  return versions;
+}
+
+function unchangedAnswers_(data, request) {
+  if (!data || !request.expectedAnswers) return false;
+  const rows = request.action === 'save_parent_month' ?
+    [].concat(request.attendance || [], request.dutyOffers || []) : request.records;
+  const current = answerVersions_(data);
+  return Array.isArray(rows) && rows.length > 0 && rows.every(function(row) {
+    return row && current[row.sessionId] && current[row.sessionId] === request.expectedAnswers[row.sessionId];
+  });
+}
+
+// すべてのAPI更新は appendObjects_ を通る。最初の書き込み直前にだけ版を予約する。
+let reserveWrite_ = null;
 function databaseRevision_() { return String(PropertiesService.getScriptProperties().getProperty('DATA_REVISION') || '0'); }
 function handleWrite_(request) {
   return withWriteLock_(function() {
@@ -1286,23 +1330,47 @@ function handleWrite_(request) {
     if (typeof request.expectedRevision !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(request.requestId || '')) throw apiError_('upgrade_required', '保存方式が更新されました。入力を控えてから最新画面を開いてください。');
     const props = PropertiesService.getScriptProperties();
     const identity = auth.role + ':' + (auth.household ? auth.household['家庭ID'] : auth.teacher ? auth.teacher['先生ID'] : 'admin');
-    const fingerprint = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(request)).map(function(b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
-    let last; try { last = JSON.parse(props.getProperty('LAST_WRITE_RECEIPT') || 'null'); } catch (_) { last = null; }
+    const fingerprint = digestJson_(request);
+    // 別の回答者が保存しても、応答途絶時の再送判定を失わない。
+    const receiptKey = auth.role === 'admin' ? 'LAST_WRITE_RECEIPT' : 'LAST_WRITE_RECEIPT_' + identity;
+    const last = JSON.parse(props.getProperty(receiptKey) || 'null');
     if (last && last.id === request.requestId && last.identity === identity) {
       if (last.fingerprint !== fingerprint) throw apiError_('conflict', '同じ送信番号の入力内容が変わっています。最新内容を確認してください。');
       if (last.status === 'done' && last.result) return last.result;
       throw apiError_('recovery_required', '前回の保存結果が確定できません。入力は残っています。最新内容と照合してから再開してください。');
     }
-    if (request.expectedRevision !== databaseRevision_()) throw apiError_('conflict', 'ほかの端末の保存が先に反映されています。入力は残っています。最新内容を確認してください。');
+    // 同じロック内で照合と保存に同一のデータを使い、共有予定やガイドの再取得を避ける。
+    const answers = request.action === 'save_parent_month' ? parentAnswers_(auth) :
+      request.action === 'save_teacher_availability' ? teacherAnswers_(auth) : null;
+    if (request.expectedRevision !== databaseRevision_() && !unchangedAnswers_(answers, request)) {
+      throw apiError_('conflict', answers ?
+        '予定または回答に更新があります。入力を控えてから画面を再読み込みし、最新内容を確認してください。' :
+        'ほかの端末の保存が先に反映されています。入力は残っています。最新内容を確認してください。');
+    }
     const revision = Utilities.getUuid();
     const receipt = {id:request.requestId,identity:identity,fingerprint:fingerprint,status:'pending',revision:revision};
-    props.setProperty('DATA_REVISION', revision);
-    props.setProperty('LAST_WRITE_RECEIPT', JSON.stringify(receipt));
-    const result = dispatchWrite_(request);
+    let started = false;
+    reserveWrite_ = function() {
+      if (started) return;
+      started = true;
+      props.setProperty('DATA_REVISION', revision);
+      props.setProperty(receiptKey, JSON.stringify(receipt));
+    };
+    let result;
+    try {
+      result = dispatchWrite_(request, auth, answers);
+      reserveWrite_(); // 追記なしで正常終了した要求も再送判定の対象にする。
+      SpreadsheetApp.flush();
+    } catch (error) {
+      if (started || !error.apiCode) throw error;
+      return {ok:false, error:error.apiCode, message:error.message, rejectedRequestId:request.requestId};
+    } finally {
+      reserveWrite_ = null;
+    }
     result.data = result.data || {}; result.data._revision = revision; result.data._protocol = 1;
     receipt.status = 'done';
     if (JSON.stringify(result).length < 2000) receipt.result = result;
-    props.setProperty('LAST_WRITE_RECEIPT', JSON.stringify(receipt));
+    props.setProperty(receiptKey, JSON.stringify(receipt));
     return result;
   });
 }
