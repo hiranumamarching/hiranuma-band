@@ -48,3 +48,14 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
 .family-notes input {font-size:16px;margin:4px 0 8px}
 .my-duty {display:block;background:#dcf6ec;color:#10593e;border-radius:8px;padding:8px;margin-bottom:8px}
 @media(max-width:360px){article.family-day {padding:8px}.responses th:first-child {width:30%}.responses th {font-size:.78rem}.responses small {font-size:.66rem}.day-heading h2 {font-size:.94rem}}
+.winter-picker {display:block;margin:12px 0;color:var(--muted);font-size:.8rem}
+.winter-picker select {display:block;width:100%;min-height:46px;margin-top:4px;font-size:16px;background:white;color:var(--navy);border:1px solid var(--line);border-radius:10px;padding:6px}
+.winter-script {overflow-wrap:anywhere}
+.winter-script h2 {font-size:1.06rem}
+.winter-script .cue-head {display:block;color:var(--navy);border-top:1px solid var(--line);padding-top:12px}
+.winter-script .mic-step {font-size:.94rem;background:#edf2ff;color:#192e6b;padding:10px;border-radius:9px;margin:10px 0}
+.winter-script h3 {font-size:.85rem;color:var(--muted);margin:16px 0 4px}
+.script-copy {white-space:pre-line;line-height:1.8;font-size:1.2rem;font-weight:600}
+.next-part {padding:10px 12px;color:#13523c;background:#e2f6ec;border-radius:9px;margin-bottom:12px}
+.winter-script summary {cursor:pointer;min-height:44px;padding:10px 0;color:var(--navy);font-weight:600}
+.winter-script small {display:block;color:var(--muted)}

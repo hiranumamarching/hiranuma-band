@@ -1496,18 +1496,27 @@ function publicStage_(item, allowedIds) {
   const names = {};
   latestRows_(readTable_('m_members'), function(row) { return row['子どもID']; }).filter(function(row) { return asBoolean_(row['在籍']); }).forEach(function(row) { names[row['子どもID']] = row['氏名']; });
   latestRows_(readTable_('m_guardians'), function(row) { return row['保護者ID']; }).filter(function(row) { return asBoolean_(row['在籍']); }).forEach(function(row) { names[row['保護者ID']] = row['表示名']; });
+  const instruments = {}, handoffs = {};
   const roles = {}; function role(id, label) { if (allowedIds[id]) { roles[id] = roles[id] || []; if (roles[id].indexOf(label) < 0) roles[id].push(label); } }
   if (stage.layoutId) {
     const layout = layoutRows_().find(l => l.id === stage.layoutId && l.sessionId === item['予定ID']);
     if (layout) layout.items.filter(p=>p.kind==='person' && p.memberId).forEach(p=>{
       const instrument = layout.items.find(i=>i.kind==='instrument' && i.id==='PAIR-'+p.id);
-      if (instrument) role(p.memberId,instrument.label);
+      if (instrument && allowedIds[p.memberId]) {
+        role(p.memberId,instrument.label);
+        (instruments[p.memberId] ||= []).push(instrument.label);
+      }
     });
   }
   (stage.speakers || []).forEach(function(id) { role(id, '話す担当'); }); (stage.prepare || []).forEach(function(id) { role(id, '次の準備'); });
   const microphones = (stage.microphones || []).map(function(mic) { role(mic.from, 'マイクを渡す'); role(mic.to, 'マイクを受け取る'); return { label: mic.label || '', fromName: names[mic.from] || '', toName: names[mic.to] || '' }; });
+  (stage.microphones || []).forEach(function(mic) {
+    const label=mic.label || 'マイク';
+    if (allowedIds[mic.from]) (handoffs[mic.from] ||= []).push({out:true,label,other:names[mic.to]||'相手未定'});
+    if (allowedIds[mic.to]) (handoffs[mic.to] ||= []).push({out:false,label,other:names[mic.from]||'相手未定'});
+  });
   String(item['担当'] || '').split(',').forEach(function(id) { role(id, '進行担当'); });
-  return { id: item['項目ID'], sessionId: item['予定ID'], day: item['日区分'], order: item['並び順'], time: item['時刻'], kind: item['種別'], title: item['内容'], stage: { speakerNames: (stage.speakers || []).map(function(id) { return names[id] || ''; }).filter(Boolean), prepareNames: (stage.prepare || []).map(function(id) { return names[id] || ''; }).filter(Boolean), microphones: microphones, layoutId: stage.layoutId || '', changes: stage.changes || '' }, roles: roles };
+  return { instruments, handoffs, id: item['項目ID'], sessionId: item['予定ID'], day: item['日区分'], order: item['並び順'], time: item['時刻'], kind: item['種別'], title: item['内容'], stage: { speakerNames: (stage.speakers || []).map(function(id) { return names[id] || ''; }).filter(Boolean), prepareNames: (stage.prepare || []).map(function(id) { return names[id] || ''; }).filter(Boolean), microphones: microphones, layoutId: stage.layoutId || '', changes: stage.changes || '' }, roles: roles };
 }
 
 function instrumentText_(value) {
@@ -1552,7 +1561,7 @@ return {projectTimelinePlace_,setupBandDatabase,ensureSheet_,seedDemoData_,appen
 
 const KEY=window.WinterSample?'hiranuma.preview.winter.v1':'hiranuma.preview.20261024.v1';
 const snapshot=h=>JSON.stringify({version:1,sheets:[...h.sheets].map(([name,s])=>[name,s.rows]),properties:[...h.properties]});
-function restore(text){const saved=JSON.parse(text);if(saved.version!==1)throw Error('プレビュー保存形式が違います');const h=createHarness();for(const [name,rows] of saved.sheets)h.spreadsheet.insertSheet(name).rows=rows;for(const [k,v] of saved.properties)h.properties.set(k,v);return h;}
+function restore(text){const saved=JSON.parse(text);if(saved.version!==1)throw Error('プレビュー保存形式が違います');const h=createHarness();for(const [name,rows] of saved.sheets)h.spreadsheet.insertSheet(name).rows=rows;for(const [k,v] of saved.properties)h.properties.set(k,v);window.WinterSample?.expandCaptions(h);return h;}
 function initial(){const h=createHarness();h.context.setupBandDatabase();if(window.WinterSample)return window.WinterSample.seed(h);const now=new Date(),month=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 if(month!=='2026-09')h.admin('admin_create_month',{monthId:month,generateSaturdays:true});
 const sample=h.admin('admin_bootstrap').sessions[0];const id='PREVIEW-EVENT';const event={...sample,'予定ID':id,'月ID':month,'日付':month+'-24','種別':'本番','集合':'','開始':'','終了':'','解散':'','実施有無_am':'実施',staffing_am:'未定','担当先生ID_am':'','実施有無_pm':'なし',staffing_pm:'','担当先生ID_pm':'','備考':'架空の本番です。集合・時刻は未定。'};
@@ -1564,7 +1573,7 @@ h.admin('admin_publish_month',{monthId:month});return h;}
 let h;let storageError='';try{const saved=localStorage.getItem(KEY);h=saved?restore(saved):initial();}catch(e){h=initial();storageError='端末内の保存データを読めませんでした。変更を保存する前に確認してください。';}
 window.BandAPI={create(role){return{hasToken:true,endpoint:'架空データ・このブラウザー内保存',configure(){throw Error('プレビューから外部サービスへ接続できません。');},forget(){},async request(action,payload={}){
 let saved;try{saved=localStorage.getItem(KEY);if(saved)h=restore(saved);}catch(e){throw Error('端末内の保存データを読み取れません。初期状態へ戻す操作で復旧できます。');}
-const before=snapshot(h);const auth=role==='a'?{a:h.properties.get('ADMIN_TOKEN')}:role==='k'?{k:h.context.readTable_('m_households')[0]['招待トークン']}:{t:h.context.readTable_('m_teachers')[0]['招待トークン']};
+const before=snapshot(h);const auth=role==='a'?{a:h.properties.get('ADMIN_TOKEN')}:role==='k'?{k:h.context.readTable_('m_households')[window.WinterSample?.household || 0]['招待トークン']}:{t:h.context.readTable_('m_teachers')[0]['招待トークン']};
 if(action==='save_parent_month'&&role==='k'){const sheet=h.sheets.get('duty_offers');for(const key of ['午前可否','午後可否'])if(!sheet.rows[0].includes(key))sheet.rows[0].push(key);}
 if(action==='admin_import_references' && role==='a'){
   h.properties.set('DUTY_GUIDE_SOURCE_SPREADSHEET_ID','preview-guide');

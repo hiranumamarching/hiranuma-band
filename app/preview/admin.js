@@ -1434,7 +1434,8 @@
         group.forEach((item,index) => {
           const line = el('div',undefined,'program-line');
           line.dataset.itemId = item['項目ID'];
-          const label = item['内容'] || '内容未入力';
+          const original = window.WinterSample?.mcLines.find(c=>c.id===item['項目ID'] && c.text===item['内容']);
+          const label = original?.label || item['内容'] || '内容未入力';
           const row = button('', () => select(item),undefined,'program-entry');
           const prefix = dayView ? item['時刻'] || '未定' : (index+1) + '. ' + item['種別'];
           row.append(el('strong',prefix),el('span',label));
@@ -1576,7 +1577,7 @@
     const advanced=el('details');advanced.append(el('summary',isDay ? '日区分・並び順・種別' : '時刻・日区分・並び順・種別'));
     advanced.append(grid, pills([['前日', '前日'], ['当日', '当日']], item['日区分'], value => set('日区分', value), '日区分'), pills([['当日進行', '当日進行'], ['ステージ進行', 'ステージ進行']], item.scope, value => set('scope', value, true), '進行の種類'), pills([['予定', '予定'], ['曲', '曲'], ['MC', 'MC'], ['転換', '転換'], ['その他', 'その他']], item['種別'], value => set('種別', value, true), '項目の種別'));
     if (isDay) row.append(field('時刻（未定なら空欄）', item['時刻'], value => set('時刻', value), 'time'));
-    row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの内容':'内容', item['内容'], value=>set('内容',value),'textarea'));
+    row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの台本（全文）':'内容', item['内容'], value=>set('内容',value),'textarea'));
     const place = field('場所（空欄は未定）', BandShared.timelinePlace(item, data.masters.places), value => {
       stage.placeText = value; set('stageJSON', JSON.stringify(stage));
     });

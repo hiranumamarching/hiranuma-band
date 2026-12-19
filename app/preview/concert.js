@@ -5,6 +5,27 @@
   if (params.get('sample') !== 'winter') return;
   const month = '2026-12', id = 'WINTER-SHOW';
   const member = n => 'M' + String(n).padStart(3,'0');
+  const mcLines = [
+    {id:'WIN-T2', person:member(3), label:'ごあいさつ・1曲目の紹介', text:"みなさんこんにちは！平沼マーチングバンドです\n1曲目に演奏したのは【オーシャンゼリゼ】です\n曲の途中に別の曲がかくれていたのですが気づいた人はいますか？？\n実は・・・ダニーボーイという曲がかくれていました。\n楽しんでもらえましたか？"},
+    {id:'WIN-T3', person:member(8), label:'ディズニーメドレーの紹介', text:"次はディズニーの色々な曲をメドレーで演奏します。\nアラジンやリトルマーメイド、イッツアスモールワールドなど、ディズニーの世界を\n楽しんでください"},
+    {id:'WIN-T6', person:member(11), label:'クリスマスの曲を紹介', text:"今日はクリスマスコンサートなので、クリスマスソングを演奏します。\nきよしこの夜、ジングルベル 続けてお聞きください"},
+    {id:'WIN-T9', person:member(6), label:'最後の曲とサンタの紹介', text:"最後の曲はあわてんぼうのサンタクロースです。\n曲名の通り慌てたサンタクロースが登場するかもしれません！注目しながらお聞きください"},
+    {id:'WIN-T11', person:member(9), label:'終演のごあいさつ', text:"これで平沼マーチングバンドの演奏を終わります。この後もクリスマスコンサートをお楽しみください！\n最後まで聞いてくれてありがとうございました！"},
+    {id:'WIN-T12', person:member(1), label:'アンコールの紹介', text:"アンコールありがとうございます。アンコール曲は横浜市歌です。この曲は私たちの住む横浜にゆかりのある親しまれてる曲です。\nとても親しまれている曲です。歌えるかたはぜひ歌いながらお聞きください"},
+  ];
+  const person=params.get('person')||'M001';
+  const household = mcLines.some(c=>c.person===person) ? (Number(person.slice(1))-1)%10 : 0;
+  // Only expand unchanged captions from the original winter demo. Never replace user edits.
+  function expandCaptions(h) {
+    const rows=h.sheets.get('timeline_items')?.rows;
+    if (!rows?.length) return;
+    const [key,session,kind,content]=['項目ID','予定ID','種別','内容'].map(k=>rows[0].indexOf(k));
+    for (const row of rows.slice(1)) {
+      if (row[session]!==id || row[kind]!=='MC') continue;
+      const cue=mcLines.find(c=>c.id===row[key]);
+      if (cue && row[content]===cue.label) row[content]=cue.text;
+    }
+  }
   const songs = [
     ['オー・シャンゼリゼ', [2,1,3], [4,5], [11,6], 7],
     ['メドレー① フレンド・ライク・ミー', [4,5,2], [8,1], [], 7],
@@ -66,7 +87,7 @@
       stage('曲',songs[i][0],{layoutId:layouts.find(l=>l.id==='WIN-L'+i)?.id||'',changes});
     }
     function mc(n,title,prepare=[]) {
-      stage('MC',title,{speakers:[member(n)],microphones:[{label:'マイク1',from:mic,to:member(n)}],prepare:prepare.map(member)});
+      stage('MC',mcLines.find(c=>c.label===title).text,{speakers:[member(n)],microphones:[{label:'マイク1',from:mic,to:member(n)}],prepare:prepare.map(member)});
       mic=member(n);
     }
     song(0,'最初の配置を確認');
@@ -106,7 +127,7 @@
     section.append(title,link,document.createElement('br'),note);
     return section;
   }
-  window.WinterSample={seed,stageMap,month,view:params.get('view'),person:params.get('person')||'M001'};
+  window.WinterSample={seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const banner=document.createElement('div');
     banner.className='card';
