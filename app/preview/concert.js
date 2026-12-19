@@ -133,21 +133,23 @@
     ['グロッケン1',1,2],['グロッケン2',3,2],['木琴3',5,2],['ドラム1',7,2],
     ['木琴1',2,3],['木琴2',4,3]
   ];
-  let stations=defaults;
+  let stations=defaults,stageWidth=4;
   function loadBase(saved) {
-    if (!saved) {stations=defaults;return;}
-    const rows=JSON.parse(saved);
-    if (!Array.isArray(rows) || !rows.length || rows.length>24 ||
+    if (!saved) {stations=defaults;stageWidth=4;return;}
+    const data=JSON.parse(saved);
+    const rows=Array.isArray(data)?data:data?.stations;
+    const width=Array.isArray(data)?4:data?.width;
+    if (!Array.isArray(rows) || !rows.length || !Number.isInteger(width) || width<4 || width>12 || rows.length>width*6 ||
       !rows.every((r,i)=>Array.isArray(r) && r.length===3 &&
         typeof r[0]==='string' && r[0].trim() && r[0].length<=40 &&
-        Number.isInteger(r[1]) && r[1]>=1 && r[1]<=7 &&
+        Number.isInteger(r[1]) && r[1]>=1 && r[1]<width*2 &&
         Number.isInteger(r[2]) && r[2]>=1 && r[2]<=6 &&
         !rows.slice(0,i).some(o=>o[0]===r[0] || (o[2]===r[2] && Math.abs(o[1]-r[1])<2))))
       throw Error('基本配置を読み込めません。');
-    stations=rows;
+    stations=rows;stageWidth=width;
   }
-  function position(x,y) { return {x:x*12.5,y:(y-1)*14+7}; }
-  function applyBase(draft,layouts,editor) {
+  function position(x,y,width=stageWidth) { return {x:width===4?x*12.5:5+90*(x-1)/(width*2-2),y:(y-1)*14+7}; }
+  function applyBase(draft,layouts,editor,width) {
     const source=layouts.filter(l=>l.sessionId===id && l.active!==false);
     if (!source.length) return false;
     const mapping=new Map(draft.filter(s=>s.original).map(s=>[s.original,s]));
@@ -165,14 +167,14 @@
           if (player) removed.add(player.id);
           continue;
         }
-        const pos=position(slot.x,slot.y);
+        const pos=position(slot.x,slot.y,width);
         if (player) Object.assign(items.find(i=>i.id===player.id),pos);
         Object.assign(instrument,{label:slot.name,x:pos.x,y:pos.y+13});
       }
       return {layout,items:items.filter(i=>!removed.has(i.id))};
     });
-    if (!editor.applyBase(changes,next)) return false;
-    stations=next;
+    if (!editor.applyBase(changes,{width,stations:next})) return false;
+    stations=next;stageWidth=width;
     return true;
   }
   const selected = new Map();
@@ -190,6 +192,61 @@
       if (instrument) map.set(instrument.label,p);
     }
     return map;
+  }
+  // Keep names readable on a narrow screen. The miniature also pans a fully occupied stage.
+  function stageView(grid) {
+    const root=node('div','stage-view'),pane=node('div','stage-pane');
+    const map=node('div','stage-map'),frame=node('div','stage-frame');
+    const hint=node('div','stage-hint','全体図をタップして左右に移動');
+    pane.append(grid);root.append(hint,map,pane);
+    map.tabIndex=0;map.setAttribute('role','slider');
+    map.setAttribute('aria-label','配置図の表示位置');
+    function sync() {
+      const total=pane.scrollWidth||1,range=total-pane.clientWidth;
+      frame.style.width=100*pane.clientWidth/total+'%';
+      frame.style.left=100*pane.scrollLeft/total+'%';
+      map.setAttribute('aria-valuenow',String(range>0?Math.round(100*pane.scrollLeft/range):0));
+    }
+    pane.onscroll=sync;
+    function pan(e) {
+      const r=map.getBoundingClientRect();
+      pane.scrollLeft=(e.clientX-r.left)/r.width*pane.scrollWidth-pane.clientWidth/2;
+      sync();
+    }
+    map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);pan(e);};
+    map.onpointermove=e=>{if(map.hasPointerCapture(e.pointerId))pan(e);};
+    map.onkeydown=e=>{
+      if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+      e.preventDefault();pane.scrollLeft+=e.key==='ArrowLeft'?-80:80;
+    };
+    let active;
+    function reveal() {
+      if (!pane.clientWidth) return;
+      if (active) {
+        const a=active.getBoundingClientRect(),p=pane.getBoundingClientRect();
+        if (a.left<p.left || a.right>p.right) pane.scrollLeft+=(a.left+a.right-p.left-p.right)/2;
+      }
+      sync();
+    }
+    if (window.ResizeObserver) new ResizeObserver(reveal).observe(pane);
+    function refresh(width,rows) {
+      const cols='repeat('+width*2+',minmax(0,1fr))';
+      grid.style.gridTemplateColumns=cols;
+      grid.style.minWidth=width>4?width*80+'px':'0';
+      hint.hidden=map.hidden=width===4;
+      map.replaceChildren();
+      active=grid.querySelector('.is-mine,[aria-pressed=true]');
+      if (width===4) return;
+      map.style.gridTemplateColumns=cols;
+      map.style.gridTemplateRows='repeat('+rows+',1fr)';
+      for (const tile of grid.children) {
+        const mark=node('span',tile===active?'current':'');
+        mark.style.gridColumn=tile.style.gridColumn;mark.style.gridRow=tile.style.gridRow;
+        map.append(mark);
+      }
+      map.append(frame);reveal();
+    }
+    return {root,refresh};
   }
   function fixedBoard(layout,personId,edit) {
     const group=node('div','winter-board');
@@ -220,7 +277,9 @@
         !layout?'この曲の担当は未設定です':'この曲での楽器の割り当てはありません';
       group.append(node('p','winter-position',text));
     }
-    group.append(node('div','winter-back','ステージ奥'),grid,node('div','winter-front','客席側'));
+    const view=stageView(grid);
+    view.refresh(stageWidth,Math.max(3,...stations.map(s=>s[2])));
+    group.append(node('div','winter-back','ステージ奥'),view.root,node('div','winter-front','客席側'));
     const extra=[...assignments].filter(([key])=>!stations.some(([name])=>key===name));
     if (extra.length) group.append(node('p','muted','配置未定　'+extra.map(([k,p])=>k+'：'+p.label).join('、')));
     return group;
@@ -254,9 +313,9 @@
       const result=node('p','muted');
       result.setAttribute('role','status');
       open.onclick=()=>window.editWinterStage({
-        stations,layouts:layouts.filter(l=>l.sessionId===id && l.active!==false),
-        apply(draft) {
-          if (!applyBase(draft,layouts,editor)) return false;
+        stations,width:stageWidth,layouts:layouts.filter(l=>l.sessionId===id && l.active!==false),
+        apply(draft,width) {
+          if (!applyBase(draft,layouts,editor,width)) return false;
           result.textContent='全曲に適用しました。上の「下書きを保存」で保存してください。';
           draw();
           return true;
@@ -325,7 +384,7 @@
     }
     draw();return section;
   }
-  window.WinterSample={loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
+  window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const banner=document.createElement('div');
     banner.className='card';

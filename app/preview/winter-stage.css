@@ -18,7 +18,7 @@
 .winter-editor button {margin:4px}
 
 .winter-switch .base-open {display:block;width:100%;border-radius:10px;margin:4px 0 12px;color:var(--navy);font-weight:700}
-.base-dialog {box-sizing:border-box;width:min(100vw - 12px,540px);max-width:100%;max-height:96dvh;overflow:auto;overscroll-behavior:contain;border:0;padding:12px 12px 0;border-radius:16px;color:var(--ink);background:#fff}
+.base-dialog {box-sizing:border-box;width:min(100vw - 12px,1000px);max-width:100%;max-height:96dvh;overflow:auto;overscroll-behavior:contain;border:0;padding:12px 12px 0;border-radius:16px;color:var(--ink);background:#fff}
 .base-dialog::backdrop {background:#10193488}
 .base-dialog h2,.base-dialog p,.base-dialog label {margin:0}
 .base-dialog h2 {font-size:1.1rem}
@@ -29,10 +29,25 @@
 .base-dialog .base-grid button {min-height:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden;background:#e0ebfa;font-weight:600;font-size:clamp(11px,3.2vw,15px);padding:1px}
 .base-dialog .base-grid button[aria-pressed=true],.base-dialog .base-grid button.moving {background:var(--navy);color:white}
 .base-grid .moving {position:relative;z-index:2;box-shadow:0 6px 20px #0b16394d;pointer-events:auto}
-.base-tools {align-items:end;margin:5px 0 8px}
+.base-tools {display:grid;justify-items:start;grid-template-columns:minmax(0,1fr)}
 .base-tools label {flex:1;min-width:0;font-size:.83rem}
-.base-tools input {font-size:16px}
-.base-arrows button {flex:1;font-size:1.2rem}
+.base-tools input {font-size:16px;width:100%;min-width:0;box-sizing:border-box}
+.base-controls {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.base-arrows {display:grid;grid-template:repeat(3,44px)/repeat(3,clamp(44px,12vw,56px));gap:4px}
+.base-arrows button {font-size:1.3rem;padding:0;touch-action:manipulation;background:#eef3ff;color:var(--navy)}
+.base-arrows button:nth-child(1) {grid-area:2/1}
+.base-arrows button:nth-child(2) {grid-area:1/2}
+.base-arrows button:nth-child(3) {grid-area:3/2}
+.base-arrows button:nth-child(4) {grid-area:2/3}
+.base-dialog .base-width {width:auto;min-height:44px;padding:0 5px;font-size:16px;color:var(--navy);background:white;border:1px solid var(--line);border-radius:10px}
+@media(max-width:360px){.base-row strong {font-size:12px}.base-row button {padding:4px}}
+.stage-pane {overflow-x:auto;overscroll-behavior-x:contain}
+.stage-hint {font-size:12px;text-align:center;color:#485670;margin:4px 0}
+.stage-map:not([hidden]) {position:relative;display:grid;gap:2px;height:44px;background:#eef2fa;touch-action:none;cursor:pointer;margin-bottom:6px;border-radius:6px}
+.stage-map span {background:#aab9cf;border-radius:3px}
+.stage-map span.current {background:var(--navy)}
+.winter-board .stage-map span.current {background:#075b49}
+.stage-frame {position:absolute;top:0;bottom:0;box-sizing:border-box;border:2px solid var(--navy);border-radius:6px;background:#2339850a;pointer-events:none}
 .base-dialog .base-notice {color:#79420a;min-height:1.9rem}
 .base-actions {position:sticky;bottom:0;z-index:3;padding:8px 0 max(8px,env(safe-area-inset-bottom));background:white;border-top:1px solid var(--line)}
 .base-actions button.primary {flex:1}
