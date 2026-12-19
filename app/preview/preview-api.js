@@ -408,7 +408,7 @@ function parentBootstrap_(auth) {
     attendance: ownAttendance,
     dutyOffers: ownDutyOffers,
     attendanceCounts: attendanceCounts_(sessions),
-    dutyAssignments: publicDutyAssignments_(sessions),
+    dutyAssignments: publicDutyAssignments_(sessions, guardians),
     places: placesForReferences_(sessions.concat(inputSessions), publicDaySchedule_(sessions)),
     teachers: publicTeachers_(),
     references: referenceSources_(false)
@@ -942,11 +942,11 @@ function attendanceCounts_(sessions) {
   return counts;
 }
 
-function publicDutyAssignments_(sessions) {
+function publicDutyAssignments_(sessions, family) {
   const allowed = indexBy_(sessions, '予定ID');
   const guardians = indexBy_(readTable_('m_guardians'), '保護者ID');
   return dutyAssignments_().filter(function(row) { return !!allowed[row['予定ID']] && !!guardians[row['保護者ID']]; }).map(function(row) {
-    return { '予定ID': row['予定ID'], '役割': row['役割'], '区分': row['区分'] || '', '表示名': guardians[row['保護者ID']]['表示名'] };
+    return { own: (family || []).some(g => g['保護者ID'] === row['保護者ID']), '予定ID': row['予定ID'], '役割': row['役割'], '区分': row['区分'] || '', '表示名': guardians[row['保護者ID']]['表示名'] };
   });
 }
 

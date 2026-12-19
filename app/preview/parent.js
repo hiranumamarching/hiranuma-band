@@ -3,7 +3,7 @@
   const api = BandAPI.create('k');
   const $ = id => document.getElementById(id);
   const state = { data: undefined, monthId: '', guardianId: '', tab: 'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: '', cardSession: '', openSessions: new Set() };
-  const tabs = [['input', '出欠・当番の回答'], ['share', '練習・本番日程'], ['guide', '当番・本番ガイド'], ['card', '個人カード']];
+  const tabs = [['input', '出欠・当番回答'], ['share', '予定を見る'], ['guide', '当番・本番ガイド'], ['card', '個人カード']];
   const attendanceKey = (memberId, sessionId) => `${memberId}|${sessionId}`;
   const offerKey = (guardianId, sessionId) => `${guardianId}|${sessionId}`;
   const monthKey = value => String(value || '').trim().slice(0, 7);
@@ -13,7 +13,7 @@
     const current = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0');
     return keys.includes(state.monthId) ? state.monthId : keys.find(key => key >= current) || keys.at(-1) || '';
   }
-  const monthLabel = value => monthKey(value).replace('-', '年') + '月';
+  const monthLabel = value => monthKey(value).replace(/-0?/, '年') + '月';
   const bool = value => value === true || value === 'true' || value === 1 || value === '1' || value === '○';
   const inputSessions = () => (state.data?.inputSessions || []).filter(s => monthKey(s['月ID']) === state.monthId).sort((a, b) => a['日付'].localeCompare(b['日付']));
   const answer = value => value === undefined || value === '' || value === null ? undefined : bool(value);
@@ -66,92 +66,230 @@
     return {answered, missing, complete:answered === members().length && !missing.length};
   }
   function monthPicker() {
-    return pills(inputMonths().map(m => [monthKey(m['月ID']), monthLabel(m['月ID'])]), state.monthId,
-      id => { state.monthId = id; state.openSessions.clear(); render(); }, '対象月');
+    const keys = inputMonths().map(m => monthKey(m['月ID']));
+    if (!keys.length) return document.createDocumentFragment();
+    const current = keys.indexOf(state.monthId);
+    const bar = el('nav', undefined, 'parent-month');
+    bar.setAttribute('aria-label', '対象月');
+    function change(id) {
+      showPast = false; state.monthId = id;
+      state.openSessions.clear();
+      render();
+      document.querySelector('.parent-month select')?.focus({preventScroll:true});
+    }
+    function adjacent(step) {
+      const id = keys[current + step];
+      if (!id) return el('span');
+      const short = Number(id.slice(5)) + '月';
+      const link = button(step < 0 ? '‹ ' + short : short + ' ›', () => change(id));
+      link.setAttribute('aria-label', monthLabel(id) + 'を表示');
+      return link;
+    }
+    const picker = el('select');
+    picker.setAttribute('aria-label', '表示する月');
+    picker.disabled = state.busy;
+    for (const id of keys) {
+      const option = el('option', monthLabel(id));
+      option.value = id;
+      picker.append(option);
+    }
+    picker.value = state.monthId;
+    picker.addEventListener('change', () => change(picker.value));
+    bar.append(adjacent(-1), keys.length > 1 ? picker : el('strong', monthLabel(state.monthId)), adjacent(1));
+    return bar;
+  }
+  let showPast = false;
+  function switchTab(id) {
+    state.tab = id;
+    $('more').open = false;
+    render();
   }
   function render() {
-    $('tabs').replaceChildren(...tabs.map(([id, label]) => button(label, () => { state.tab = id; render(); }, state.tab === id)));
-    const panel = $('panel'); panel.replaceChildren();
-    if (state.tab === 'input') renderInput(panel); else if (state.tab === 'share') { window.BandShared.render(panel, state.data, state.monthId); panel.prepend(monthPicker()); } else if (state.tab === 'guide') renderGuide(panel); else renderCards(panel);
+    $('tabs').replaceChildren(...tabs.slice(0,2).map(([id,label]) => button(label,()=>switchTab(id),state.tab===id)));
+    $('extras').replaceChildren(...tabs.slice(2).map(([id,label]) => button(label,()=>switchTab(id),state.tab===id)));
+    const panel = $('panel');
+    panel.replaceChildren();
+    if (state.tab === 'input') return renderInput(panel);
+    if (state.tab === 'share') {
+      BandShared.render(panel,state.data,state.monthId);
+      const days = state.data.sessions.filter(s=>s['確定状態']==='公開' && (!state.monthId || s['月ID']===state.monthId))
+        .sort((a,b)=>a['日付'].localeCompare(b['日付']));
+      days.forEach((s,i)=>{
+        const assigned = state.data.dutyAssignments.filter(d=>d.own && d['予定ID']===s['予定ID']);
+        if (assigned.length && !isAllDayRest(s)) {
+          const labels = assigned.map(d=>[d['表示名'],(d['区分']||'').split('-')[0],d['役割']].filter(Boolean).join(' '));
+          panel.children[i].prepend(el('strong','ご家庭の担当　'+labels.join('、'),'my-duty'));
+        }
+      });
+      panel.prepend(monthPicker());
+    } else if (state.tab === 'guide') renderGuide(panel);
+    else renderCards(panel);
+  }
+  const childSlots = s => dutySlots(s).slice(0,s['種別']==='本番'?1:2);
+  function fill(days, copy) {
+    for (const s of days) {
+      const sid = s['予定ID'];
+      const source = copy ? attendanceValue(members()[0]['子どもID'],sid) : null;
+      for (const m of members().slice(copy?1:0)) {
+        const mid = m['子どもID'];
+        for (const [key] of childSlots(s)) {
+          const value = copy ? source[key] : true;
+          if (typeof value === 'boolean' && attendanceValue(mid,sid)[key] === undefined)
+            markAttendance(mid,sid,{[key]:value});
+        }
+      }
+    }
+    render();
   }
   function renderInput(panel) {
-    const required = inputSessions().filter(s => !isAllDayRest(s));
-    const remaining = required.filter(s => !progress(s).complete);
     panel.append(monthPicker());
-    const context = el('div',undefined,'answer-context');
-    context.append(el('strong',state.data.household?.['家庭名'] || 'ご家庭'),
-      el('span',remaining.length ? '未回答あり ' + remaining.length + '日' : required.length ? 'すべて入力済み' : '回答不要', remaining.length ? 'pending' : 'success'));
-    panel.append(context);
-    if (!inputSessions().length) { panel.append(el('p', 'この月の入力対象予定はありません。', 'muted')); return; }
-    const today = new Date();
-    const key = [today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
     const dates = inputSessions();
-    const past = dates.filter(s => s['日付'] < key);
-    const upcoming = dates.filter(s => s['日付'] >= key);
-    upcoming.forEach(s => panel.append(sessionEditor(s)));
-    if (past.length && upcoming.length) panel.append(el('h3','過去の予定','muted'));
-    past.forEach(s => panel.append(sessionEditor(s)));
-    const bar = el('div', undefined, 'save-bar parent-save-bar');
-    const saveButton = button(state.busy ? '保存中…' : '入力した内容を保存', save, undefined, 'primary');
-    saveButton.setAttribute('aria-describedby', 'parent-save-feedback');
+    if (!dates.length) { panel.append(el('p','回答する予定はまだありません。')); return; }
+    const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0,10);
+    const past = dates.filter(s=>s['日付']<today);
+    const upcoming = dates.filter(s=>s['日付']>=today);
+    const required = upcoming.filter(s=>!isAllDayRest(s));
+    const context = el('div',undefined,'answer-context');
+    const count = el('strong');
+    count.setAttribute('aria-live','polite');
+    context.append(el('span',state.data.household?.['家庭名'] || 'ご家庭'),count);
+    panel.append(context);
+    const bulk = button('未回答をまとめて出席',()=>{
+      if (confirm('表示月の今日以降の予定で、全員の未回答の出欠を○にします。本番も含みます。回答済みの枠と当番は変わりません。')) fill(required,false);
+    },undefined,'text-link');
+    const tools = el('div',undefined,'answer-tools');
+    tools.append(el('span','○ 出席・当番可　× 欠席・不可'), bulk);
+    if (required.length) panel.append(tools);
+    function update() {
+      const done = required.filter(s=>progress(s).complete).length;
+      count.textContent = required.length ? '今日以降　入力済み '+done+' / '+required.length+'日' : '今日以降の回答なし';
+      count.className = done===required.length?'success':'pending';
+      bulk.disabled = state.busy || !required.some(s=>members().some(m=>!completeAttendance(m['子どもID'],s)));
+    }
+    update();
+    upcoming.forEach(s=>panel.append(sessionEditor(s,update)));
+    if (past.length) {
+      const history = el('details',undefined,'previous-days');
+      history.open = showPast;
+      history.addEventListener('toggle',()=>{ if(history.isConnected) showPast=history.open; });
+      history.append(el('summary','過去の予定（'+past.length+'日）'));
+      past.forEach(s=>history.append(sessionEditor(s,update)));
+      panel.append(history);
+    }
+    const bar = el('div',undefined,'save-bar parent-save-bar');
+    const saveButton = button(state.busy?'保存中…':'回答を保存',save,undefined,'primary');
     saveButton.id = 'save-answers';
     saveButton.disabled = state.busy || !hasUnsavedAnswers();
-    bar.append(saveFeedbackNode, saveButton);
-    panel.append(bar); setSaveFeedback(state.saveFeedback.kind, state.saveFeedback.text || '途中でも保存できます');
+    saveButton.setAttribute('aria-describedby','parent-save-feedback');
+    bar.append(saveFeedbackNode,saveButton);
+    panel.append(bar);
+    setSaveFeedback(state.saveFeedback.kind,state.saveFeedback.text || '途中でも保存できます');
   }
-  function sessionEditor(session) {
-    const details = document.createElement('details'); details.className = 'card response-day'; details.open = state.openSessions.has(session['予定ID']);
-    details.addEventListener('toggle', () => { if (!details.isConnected) return; if (details.open) state.openSessions.add(session['予定ID']); else state.openSessions.delete(session['予定ID']); });
-    const summary = document.createElement('summary'); const head = el('span', undefined, 'session-head');
-    if (session['種別'] === '本番') {
-      const event = (state.data.events || []).find(row => row['予定ID'] === session['予定ID']);
-      head.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('span', `${dateLabel(session['日付'])} · 本番`, 'badge'));
-    } else head.append(el('h2', dateLabel(session['日付'])), el('span', session['種別'], 'badge'));
-    if (isAllDayRest(session)) {
-      summary.append(head, el('span', session['種別'] === '本番' ? '中止' : '全日休み', 'session-meta practice-place-line')); details.append(summary);
-      const body = el('div', undefined, 'session-body'); body.append(el('p', 'この日は実施しません。出欠・当番の回答は不要です。', 'muted'));
-      details.append(body); return details;
+  function sessionEditor(s,update) {
+    const sid = s['予定ID'], event = s['種別']==='本番';
+    const day = dateLabel(s['日付']);
+    const info = event && state.data.events.find(e=>e['予定ID']===sid);
+    const card = el('article',undefined,'card family-day');
+    const title = el('div',undefined,'day-heading');
+    const status = el('strong');
+    title.append(el('h2',day),el('span',s['種別'],'badge'),status);
+    card.append(title);
+    if (event) card.append(el('strong',info?.['本番名'] || '本番名未設定'));
+    if (isAllDayRest(s)) { card.append(el('p','お休み・回答不要')); return card; }
+    const meeting = event?'場所ID':'集合場所ID';
+    const hours = s['開始'] || s['終了'] ? (s['開始']||'未定')+'–'+(s['終了']||'未定') : '時刻未定';
+    card.append(el('div',hours+'　'+(event?info?.['会場']||'会場未定':placeName(s)),'where'),
+      el('div','集合 '+(s['集合']||'未定')+'　解散 '+(s['解散']||'未定')+(s[meeting]?'　集合場所 '+placeName(s,meeting):''),'when'));
+    const slots = dutySlots(s);
+    const table = el('table',undefined,'responses');
+    table.setAttribute('aria-label',day+'の出欠と当番');
+    const header = table.createTHead().insertRow();
+    header.append(el('th','出欠'));
+    if (event) {
+      const full = el('th','終日');
+      full.colSpan = 2;
+      header.append(full);
     }
-    const {answered,missing,complete} = progress(session);
-    const times = session['開始'] || session['終了'] ? (session['開始'] || '未定') + '–' + (session['終了'] || '未定') : '時刻未定';
-    const event = session['種別'] === '本番';
-    const venue = event ? (state.data.events || []).find(e => e['予定ID'] === session['予定ID'])?.['会場'] || '' : placeName(session);
-    const meeting = event ? session['場所ID'] : session['集合場所ID'];
-    summary.append(head, el('span',[times,venue].filter(Boolean).join('　'),'day-time'),
-      el('span','集合 ' + (session['集合'] || '未定') + '　解散 ' + (session['解散'] || '未定') + (meeting ? '　集合場所 ' + placeName(session,event ? '場所ID' : '集合場所ID') : ''),'session-meta'),
-      el('span', '出欠入力 ' + answered + '/' + members().length + '人　当番 ' + (missing.length ? missing.join('・') + '未回答' : '入力済み'), complete ? 'response-state success' : 'response-state pending'));
-    details.append(summary);
-    const body = el('div', undefined, 'session-body');
-    for (const member of members()) body.append(memberEditor(member, session));
-    body.append(dutyEditor(session)); details.append(body); return details;
-  }
-  function memberEditor(member, session) {
-    const wrap = el('section', undefined, 'member'); wrap.append(el('h3', member['氏名']));
-    for (const [slot, label] of slotList(session)) {
-      if (!isOpen(session, slot)) continue;
-      const key = slot === 'am' ? 'morning' : 'afternoon'; const value = attendanceValue(member['子どもID'], session['予定ID'])[key];
-      const row = el('div', undefined, 'slot-row'); row.append(el('strong', label), pills([['', '未回答'], ['yes', '出席'], ['no', '欠席']], value === true ? 'yes' : value === false ? 'no' : '', id => { markAttendance(member['子どもID'], session['予定ID'], { [key]: id === 'yes' ? true : id === 'no' ? false : undefined }); state.openSessions.add(session['予定ID']); render(); }, `${member['氏名']} ${dateLabel(session['日付'])} ${label}の出席`)); wrap.append(row);
+    for (const [key,label] of event ? [] : slots) {
+      const th = el('th',label);
+      if (slots.length===2) {
+        const defaults = BandPracticePlan.defaults('all');
+        if (s['開始']===defaults['開始'] && s['終了']===defaults['終了']) {
+          const t = BandPracticePlan.defaults(key==='morning'?'am':'pm');
+          th.append(el('small',t['開始']+'–'+t['終了']));
+        }
+      }
+      header.append(th);
     }
-    const note = document.createElement('input'); note.type = 'text'; note.disabled = state.busy; note.setAttribute('aria-label',member['氏名'] + 'の連絡事項'); note.placeholder = '連絡事項（任意：遅刻・早退など）'; note.value = attendanceValue(member['子どもID'], session['予定ID'])['連絡事項'] || '';
-    note.addEventListener('input', () => markAttendance(member['子どもID'], session['予定ID'], { '連絡事項': note.value })); wrap.append(note); return wrap;
-  }
-  function dutyEditor(session) {
-    const wrap = el('section', undefined, 'duty');
-    wrap.append(el('h3', '保護者当番'), el('p', '家庭で1回回答します。担当は管理者が決めます。', 'muted'));
-    const current = offerValue(state.guardianId, session['予定ID']);
-    if(typeof current.available==='boolean' && current.morning===undefined && current.afternoon===undefined)wrap.append(el('p',current.available?'以前の回答：当番可（時間帯未指定）。午前・午後はまだ指定されていません。':'以前の回答：当番不可（時間帯未指定）。', 'muted'));
-    for(const [key,label] of dutySlots(session)) {
-      const value=current[key];
-      const row = el('div',undefined,'slot-row'); wrap.append(row); row.append(el('strong',label),pills([['','未回答'],['yes','可能'],['no','不可']],value===true?'yes':value===false?'no':'',id=>{
-        const patch={...current,[key]:id==='yes'?true:id==='no'?false:undefined,slotsEdited:true};
-        patch.available=patch.morning===true||patch.afternoon===true?true:patch.morning===false&&patch.afternoon===false?false:undefined;
-        markOffer(state.guardianId,session['予定ID'],patch);state.openSessions.add(session['予定ID']);render();
-      },`${dateLabel(session['日付'])}の当番可否 ${label}`));
+    const body = table.createTBody();
+    const copy = members().length>1 ? button('兄弟の未回答に反映',()=>fill([s],true),undefined,'text-link') : null;
+    function refresh() {
+      const done = progress(s).complete;
+      status.textContent = done?'✓ 入力済み':'未回答あり';
+      status.className = done?'success':'pending';
+      if (copy) copy.disabled = state.busy || !childSlots(s).some(([k])=>
+        typeof attendanceValue(members()[0]['子どもID'],sid)[k]==='boolean' &&
+        members().slice(1).some(m=>attendanceValue(m['子どもID'],sid)[k]===undefined));
+      update();
     }
-
-    if(state.offers.has(offerKey(state.guardianId,session['予定ID'])))wrap.append(button('この当番回答の変更を取消',()=>{state.offers.delete(offerKey(state.guardianId,session['予定ID']));render();}));
-    const note = document.createElement('input'); note.type = 'text'; note.disabled = state.busy; note.setAttribute('aria-label','当番に関するメモ'); note.placeholder = '当番に関するメモ（任意）'; note.value = offerValue(state.guardianId, session['予定ID'])['メモ'] || '';
-    note.addEventListener('input', () => markOffer(state.guardianId, session['予定ID'], { 'メモ': note.value })); wrap.append(note); return wrap;
+    const notes = el('details',undefined,'family-notes');
+    notes.open = state.openSessions.has(sid);
+    notes.addEventListener('toggle',()=>{if(notes.isConnected) notes.open?state.openSessions.add(sid):state.openSessions.delete(sid);});
+    const noteSummary = el('summary','連絡事項・当番メモ');
+    notes.append(noteSummary);
+    function row(member) {
+      const mid = member?.['子どもID'];
+      const name = member?member['氏名']:'保護者当番';
+      const read = ()=>member?attendanceValue(mid,sid):offerValue(state.guardianId,sid);
+      const write = patch=>member?markAttendance(mid,sid,patch):markOffer(state.guardianId,sid,patch);
+      const tr = body.insertRow();
+      const heading = el('th',name); heading.scope='row';
+      if (!member) { tr.className='family-duty'; heading.append(el('small','家庭で回答')); }
+      if (!member && event) {
+        const timing = el('tr');
+        timing.append(el('th','当番可否'), el('th','午前'), el('th','午後'));
+        body.insertBefore(timing,tr);
+      }
+      tr.append(heading);
+      for (const [key,label] of member?childSlots(s):slots) {
+        const td = tr.insertCell();
+        if (member && event) td.colSpan=2;
+        const group = el('div',undefined,'binary');
+        const sync = ()=>[...group.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(read()[key]===(i===0))));
+        for (const yes of [true,false]) {
+          const b = button(yes?'○':'×',()=>{
+            const patch = {[key]:read()[key]===yes?undefined:yes};
+            if (!member) {
+              const merged = {...read(),...patch};
+              patch.slotsEdited = true;
+              patch.available = slots.some(([k])=>merged[k]===true)?true:slots.every(([k])=>merged[k]===false)?false:undefined;
+            }
+            write(patch); sync(); refresh();
+          });
+          const action = member?(yes?'出席':'欠席'):(yes?'可能':'不可');
+          b.setAttribute('aria-label',[day,name,member&&event?'終日':label,action].join(' '));
+          group.append(b);
+        }
+        sync(); td.append(group);
+      }
+      const field = member?'連絡事項':'メモ';
+      const lab = el('label',name+'の'+field);
+      const input = el('input');
+      input.type='text'; input.disabled=state.busy; input.value=read()[field]||'';
+      input.placeholder=member?'遅刻・早退など':'当番について';
+      if (input.value) noteSummary.textContent = '連絡事項・当番メモ（入力あり）';
+      input.addEventListener('input',()=>{
+        write({[field]:input.value});
+        noteSummary.textContent = '連絡事項・当番メモ' + ([...notes.querySelectorAll('input')].some(n=>n.value)?'（入力あり）':'');
+      });
+      lab.append(input); notes.append(lab);
+    }
+    members().forEach(row); row(null); card.append(table);
+    const offer = offerValue(state.guardianId,sid);
+    if (typeof offer.available==='boolean' && offer.morning===undefined && offer.afternoon===undefined)
+      card.append(el('small','以前の当番回答：'+(offer.available?'可能':'不可')+'（時間帯未指定）'));
+    if (copy) { copy.textContent=members()[0]['氏名']+'の出欠を兄弟の未回答に反映'; card.append(copy); }
+    card.append(notes); refresh(); return card;
   }
   async function fetchCards() {
     if (state.cardLoading) return;
@@ -177,7 +315,7 @@
     BandShared.renderProgress(panel,stageItems,(data.layouts || []).filter(layout=>layout.sessionId===state.cardSession),state.cardPerson,'parent-'+state.cardSession);
     const assigned = (data.timelineItems || []).filter(item => item['予定ID'] === state.cardSession && String(item['担当'] || '').split(',').includes(state.cardPerson));
     const card = el('section', undefined, 'card personal-timeline'); card.append(el('h2', `${people.find(([id]) => id === state.cardPerson)?.[1] || '選択した人'}の担当`));
-    if (!assigned.length && !stageItems.some(item=>item.roles?.[state.cardPerson]?.length)) card.append(el('p', 'この人に割り当てられた進行項目はありません。担当なしと欠席は別です。出欠は「出欠・当番の回答」で確認してください。', 'muted'));
+    if (!assigned.length && !stageItems.some(item=>item.roles?.[state.cardPerson]?.length)) card.append(el('p', 'この人に割り当てられた進行項目はありません。担当なしと欠席は別です。出欠は「出欠・当番回答」で確認してください。', 'muted'));
     for (const day of ['前日', '当日']) { const items = assigned.filter(item => item['日区分'] === day); if (!items.length) continue; card.append(el('h3', day)); items.forEach(item => { const section = el('article', undefined, 'slot'); section.append(el('h3', `${item['時刻'] || '時刻未設定'} · ${item['内容']}`)); if (item['種別']) section.append(el('p', item['種別'], 'badge')); section.append(el('p', `場所：${BandShared.timelinePlace(item, data.places || []) || '未定'}`)); if (item['持ち物']) section.append(el('p', `持ち物：${item['持ち物']}`)); if (item['注意点']) section.append(el('p', `注意点：${item['注意点']}`, 'note')); card.append(section); }); }
     const stageRoles=stageItems.filter(item=>item.roles?.[state.cardPerson]?.length).sort(BandShared.stageOrder);
     if(stageRoles.length){card.append(el('h3','演奏中のあなたの役割'));stageRoles.forEach(item=>{const section=el('article',undefined,'slot');section.append(el('h3',`${item.day} ${item.kind} · ${item.title}`),el('p',item.roles[state.cardPerson].join('・')));BandShared.stageSummary({...item,stage:{...item.stage,layoutName:(data.layouts || []).find(l=>l.id===item.stage.layoutId)?.name}}).forEach(line=>section.append(el('p',line)));card.append(section);});}
