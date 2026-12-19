@@ -1559,6 +1559,16 @@ window.BandAPI={create(role){return{hasToken:true,endpoint:'架空データ・�
 let saved;try{saved=localStorage.getItem(KEY);if(saved)h=restore(saved);}catch(e){throw Error('端末内の保存データを読み取れません。初期状態へ戻す操作で復旧できます。');}
 const before=snapshot(h);const auth=role==='a'?{a:h.properties.get('ADMIN_TOKEN')}:role==='k'?{k:h.context.readTable_('m_households')[0]['招待トークン']}:{t:h.context.readTable_('m_teachers')[0]['招待トークン']};
 if(action==='save_parent_month'&&role==='k'){const sheet=h.sheets.get('duty_offers');for(const key of ['午前可否','午後可否'])if(!sheet.rows[0].includes(key))sheet.rows[0].push(key);}
+if(action==='admin_import_references' && role==='a'){
+  h.properties.set('DUTY_GUIDE_SOURCE_SPREADSHEET_ID','preview-guide');
+  h.properties.set('ANNUAL_EVENTS_SOURCE_SPREADSHEET_ID','preview-events');
+  h.addExternalSpreadsheet('preview-guide',{'シート1':[
+    ['【練習前】'],['□ 出席予定を確認する'],['【練習後】'],['□ 忘れ物を確認する']
+  ]});
+  h.addExternalSpreadsheet('preview-events',{'シート2':[
+    ['', '本番', '日程', '場所'],['12月','架空の演奏会','下旬','架空ホール']
+  ]});
+}
 const result=h.post({...payload,...auth,action});if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
 if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
 if(result.data.invites)result.data.invites={households:[],teachers:[]};return result.data;

@@ -6,7 +6,7 @@
 .app-shell #workspace > .toolbar strong,.app-shell #save-state { width:auto; font-size:.83rem; }
 .app-shell #workspace #save { flex:none; font-size:.85rem; padding:6px 10px; }
 .app-shell .admin-main-tabs { margin:0; padding:10px 0; }
-#utility-tabs:empty, #message:empty { display:none; }
+#message:empty { display:none; }
 .agenda-nav, .agenda-head, .agenda-main, .agenda-foot { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; }
 .agenda-nav { justify-content:space-between; font-size:1.15rem; }
 .agenda-nav button { padding:0; width:44px; font-size:1.5rem; line-height:1; }
@@ -79,12 +79,6 @@
 /* 日常操作を1段にまとめ、補助メニューは必要な時だけ開く。 */
 .app-shell #tabs { display:grid; grid-template-columns:1.3fr 1fr .85fr; gap:5px; }
 .app-shell #tabs button { min-width:0; min-height:44px; font-size:clamp(.8rem,3.6vw,1rem); padding:6px 1px; }
-#tabs .more-tabs { background:transparent; color:var(--muted); border-color:transparent; font-weight:500; }
-#tabs .more-tabs::after { content:'▾'; margin-left:3px; }
-#tabs .more-tabs[aria-expanded=true]::after { content:'▴'; }
-#tabs .more-tabs[aria-expanded=true],#tabs .more-tabs.current { color:var(--navy); background:#e7ebfc; }
-#utility-tabs:not([hidden]) { display:grid; grid-template-columns:1.12fr .84fr 1fr 1.65fr; gap:6px; margin:0 0 12px; }
-#utility-tabs button { min-height:44px; padding:5px 2px; font-size:.85rem; }
 .event-selector .single-event { margin:0 0 6px; font-size:1.08rem; overflow-wrap:anywhere; }
 .session-add-dialog h2 { margin:0 0 12px; font-size:1.12rem; }
 .session-add-dialog h3 { margin:12px 0 6px; font-size:.94rem; }
@@ -112,7 +106,6 @@
 .session-add-dialog .months { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:14px 0; }
 .session-add-dialog .months button { min-height:44px; padding:6px 2px; }
 @media(max-width:370px) {
- #utility-tabs:not([hidden]) { grid-template-columns:1fr 1fr; }
  .event-links button { font-size:.81rem; }
 }
 
@@ -190,3 +183,26 @@
 .event-layout .layout-legend { max-height:10rem; overflow:auto; padding-left:1.4em; }
 .event-layout .layout-board { margin-top:8px; }
 .event-workspace .timeline-item select { text-overflow:ellipsis; }
+
+/* その他 */
+.settings-view .agenda-head { justify-content:space-between; margin:8px 0; }
+.settings-view .agenda-head h2 { margin:0; }
+.settings-view .settings-list { padding:0 14px; margin:8px 0 20px; }
+.settings-list button {
+  display:grid; grid-template-columns:1fr auto; gap:3px 8px; width:100%; text-align:left;
+  padding:13px 2px; border:none; border-radius:0; background:transparent; color:var(--navy);
+}
+.settings-list button + button, .guide-row { border-top:1px solid #dce2ef; }
+.settings-list button::after { content:'›'; grid-area:1/2/3/3; align-self:center; font-size:1.4rem; }
+.settings-list small { grid-column:1; color:var(--muted); font-size:.86rem; }
+.settings-list button:active { background:#edf2fc; }
+.settings-view .settings-back { margin-bottom:10px; }
+.settings-view summary { cursor:pointer; min-height:44px; align-content:center; overflow-wrap:anywhere; color:var(--navy); font-weight:600; }
+.settings-view .family-roster-list { gap:8px; }
+.settings-view :is(.family-roster-card,.roster-card) { padding:6px 12px; margin:0; }
+.settings-view .roster-card { margin-top:8px; }
+.settings-view .guide-row { padding:6px 0; }
+.guide-row small { color:var(--muted); margin-right:8px; }
+.guide-row span { white-space:pre-line; font-weight:400; }
+.settings-view .agenda-filters button { padding-inline:0; font-size:.83rem; }
+.settings-view input { min-width:0; max-width:100%; box-sizing:border-box; }
