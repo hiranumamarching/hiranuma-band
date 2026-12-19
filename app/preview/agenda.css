@@ -77,13 +77,13 @@
 .app-shell #workspace.save-needed.event-view > .toolbar { position:static; }
 
 /* 日常操作を1段にまとめ、補助メニューは必要な時だけ開く。 */
-.app-shell #tabs { display:grid; grid-template-columns:1.22fr 1.1fr .8fr .94fr; gap:5px; }
+.app-shell #tabs { display:grid; grid-template-columns:1.3fr 1fr .85fr; gap:5px; }
 .app-shell #tabs button { min-width:0; min-height:44px; font-size:clamp(.8rem,3.6vw,1rem); padding:6px 1px; }
 #tabs .more-tabs { background:transparent; color:var(--muted); border-color:transparent; font-weight:500; }
 #tabs .more-tabs::after { content:'▾'; margin-left:3px; }
 #tabs .more-tabs[aria-expanded=true]::after { content:'▴'; }
 #tabs .more-tabs[aria-expanded=true],#tabs .more-tabs.current { color:var(--navy); background:#e7ebfc; }
-#utility-tabs:not([hidden]) { display:grid; grid-template-columns:1fr 1fr 1.65fr; gap:6px; margin:0 0 12px; }
+#utility-tabs:not([hidden]) { display:grid; grid-template-columns:1.12fr .84fr 1fr 1.65fr; gap:6px; margin:0 0 12px; }
 #utility-tabs button { min-height:44px; padding:5px 2px; font-size:.85rem; }
 .event-selector .single-event { margin:0 0 6px; font-size:1.08rem; overflow-wrap:anywhere; }
 .session-add-dialog h2 { margin:0 0 12px; font-size:1.12rem; }
@@ -98,4 +98,20 @@
 .session-add-dialog .session-actions button { padding-inline:4px; min-height:44px; }
 @media(max-width:345px) {
  .session-add-dialog .pills { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.agenda-nav .month-picker { width:auto; padding:0 12px; font-size:1.15rem; font-weight:700; background:transparent; border:0; }
+.month-picker::after { content:'▾'; margin-left:7px; font-size:.8em; color:var(--muted); }
+.agenda-create,.event-links { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0; }
+.agenda-create button,.event-links button { min-height:44px; padding:6px 3px; font-weight:600; font-size:.93rem; border-radius:11px; }
+.event-links button { color:var(--navy); font-size:.87rem; }
+.saturday-days { display:grid; margin:8px 0; }
+.saturday-picker label { display:flex; align-items:center; min-height:44px; gap:8px; margin:0; cursor:pointer; }
+.saturday-days label { border-bottom:1px solid var(--line); }
+.saturday-days label:has(:disabled) { font-weight:400; color:var(--muted); cursor:default; }
+.saturday-picker input[type=checkbox] { accent-color:var(--navy); flex:none; margin:0; }
+.session-add-dialog .months { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:14px 0; }
+.session-add-dialog .months button { min-height:44px; padding:6px 2px; }
+@media(max-width:370px) {
+ #utility-tabs:not([hidden]) { grid-template-columns:1fr 1fr; }
+ .event-links button { font-size:.81rem; }
 }
