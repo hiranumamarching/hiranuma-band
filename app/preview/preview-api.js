@@ -2,6 +2,40 @@
 'use strict';
 // 外部サービスを使わない、架空データ専用のGAS実行環境。
 const randomUUID = () => crypto.randomUUID();
+const demoNames = ["ひなた","かえで","みのり","すばる","こより","あさひ","なずな","いぶき","つむぎ","ふうか","しずく","ほのか","ましろ","あおば"];
+// Upgrade only the original numbered placeholders, keeping saved names and answers.
+function useDemoNames(h) {
+  const members=h.sheets.get('m_members')?.rows;
+  if (!members?.length) return;
+  const id=members[0].indexOf('子どもID'), name=members[0].indexOf('氏名');
+  const names=new Map();
+  demoNames.forEach((label,i)=>{
+    const number=String(i+1).padStart(2,'0');
+    names.set('M0'+number,{before:'メンバー'+number,after:label});
+  });
+  for (const member of members.slice(1)) {
+    const entry=names.get(member[id]);
+    if (!entry) continue;
+    if (member[name]===entry.before) member[name]=entry.after;
+    entry.after=member[name];
+  }
+  const layouts=h.sheets.get('event_layouts')?.rows;
+  if (!layouts?.length) return;
+  const json=layouts[0].indexOf('配置JSON');
+  for (const row of layouts.slice(1)) {
+    if (!row[json]) continue;
+    const items=JSON.parse(row[json]);
+    let changed=false;
+    for (const item of items) {
+      const entry=names.get(item.memberId);
+      if (item.kind==='person' && entry && item.label===entry.before) {
+        item.label=entry.after;
+        changed=true;
+      }
+    }
+    if (changed) row[json]=JSON.stringify(items);
+  }
+}
 function createHarness() {
   const sheets = new Map(), properties = new Map(), externalSpreadsheets = new Map();
   let locked = false, writes = 0;
@@ -146,7 +180,7 @@ function seedDemoData_(spreadsheet) {
   }
   for (let index = 1; index <= 14; index += 1) {
     const householdNumber = index <= 10 ? index : index - 10;
-    memberRows.push(['M' + String(index).padStart(3, '0'), 'H' + String(householdNumber).padStart(3, '0'), 'メンバー' + String(index).padStart(2, '0'), '', true, '']);
+    memberRows.push(['M' + String(index).padStart(3, '0'), 'H' + String(householdNumber).padStart(3, '0'), demoNames[index-1], '', true, '']);
   }
 
   appendSeedRows_(spreadsheet.getSheetByName('m_households'), householdRows);
@@ -1562,13 +1596,13 @@ return {projectTimelinePlace_,setupBandDatabase,ensureSheet_,seedDemoData_,appen
 
 const KEY=window.WinterSample?'hiranuma.preview.winter.v1':'hiranuma.preview.20261024.v1';
 const snapshot=h=>JSON.stringify({version:1,sheets:[...h.sheets].map(([name,s])=>[name,s.rows]),properties:[...h.properties]});
-function restore(text){const saved=JSON.parse(text);if(saved.version!==1)throw Error('プレビュー保存形式が違います');const h=createHarness();for(const [name,rows] of saved.sheets)h.spreadsheet.insertSheet(name).rows=rows;for(const [k,v] of saved.properties)h.properties.set(k,v);window.WinterSample?.expandCaptions(h);return h;}
+function restore(text){const saved=JSON.parse(text);if(saved.version!==1)throw Error('プレビュー保存形式が違います');const h=createHarness();for(const [name,rows] of saved.sheets)h.spreadsheet.insertSheet(name).rows=rows;for(const [k,v] of saved.properties)h.properties.set(k,v);useDemoNames(h);window.WinterSample?.expandCaptions(h);return h;}
 function initial(){const h=createHarness();h.context.setupBandDatabase();if(window.WinterSample)return window.WinterSample.seed(h);const now=new Date(),month=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 if(month!=='2026-09')h.admin('admin_create_month',{monthId:month,generateSaturdays:true});
 const sample=h.admin('admin_bootstrap').sessions[0];const id='PREVIEW-EVENT';const event={...sample,'予定ID':id,'月ID':month,'日付':month+'-24','種別':'本番','集合':'','開始':'','終了':'','解散':'','実施有無_am':'実施',staffing_am:'未定','担当先生ID_am':'','実施有無_pm':'なし',staffing_pm:'','担当先生ID_pm':'','備考':'架空の本番です。集合・時刻は未定。'};
 h.admin('admin_save_sessions',{records:[event]});h.admin('admin_save_event',{records:[{'予定ID':id,'本番名':'架空本番サンプル','会場':'架空ホール','衣装':'見本の衣装','子どもの持ち物':'見本の持ち物','全体連絡':'操作確認用の架空データです。'}]});
 h.admin('admin_save_instruments',{records:[{'楽器ID':'PREVIEW-I1','表示名':'トランペット3','有効':true},{'楽器ID':'PREVIEW-I2','表示名':'ドラム1','有効':true}]});
-h.admin('admin_save_layouts',{records:[{id:'PREVIEW-L1',sessionId:id,name:'曲Aの配置',notes:'位置と楽器を編集して保存できます。',active:true,items:[{id:'P1',kind:'person',label:'メンバー01',memberId:'M001',x:25,y:30},{id:'PAIR-P1',kind:'instrument',label:'トランペット3',memberId:'',x:25,y:45}]},{id:'PREVIEW-L2',sessionId:id,name:'曲Bの配置',notes:'曲ごとに配置を切り替えます。',active:true,items:[{id:'P2',kind:'person',label:'メンバー01',memberId:'M001',x:65,y:40}]}]});
+h.admin('admin_save_layouts',{records:[{id:'PREVIEW-L1',sessionId:id,name:'曲Aの配置',notes:'位置と楽器を編集して保存できます。',active:true,items:[{id:'P1',kind:'person',label:demoNames[0],memberId:'M001',x:25,y:30},{id:'PAIR-P1',kind:'instrument',label:'トランペット3',memberId:'',x:25,y:45}]},{id:'PREVIEW-L2',sessionId:id,name:'曲Bの配置',notes:'曲ごとに配置を切り替えます。',active:true,items:[{id:'P2',kind:'person',label:demoNames[0],memberId:'M001',x:65,y:40}]}]});
 h.admin('admin_save_timeline_items',{records:[{ '項目ID':'PREVIEW-T1','予定ID':id,'日区分':'当日','時刻':'','並び順':1,scope:'ステージ進行','種別':'曲','内容':'見本の曲A','担当':'M001','有効':true,stageJSON:'{"layoutId":"PREVIEW-L1","changes":"変更なし"}'},{'項目ID':'PREVIEW-T2','予定ID':id,'日区分':'当日','並び順':2,scope:'ステージ進行','種別':'MC','内容':'見本のあいさつ','有効':true,stageJSON:'{"speakers":["M001"],"microphones":[{"label":"マイク1","from":"G001","to":"M001"}]}'},{'項目ID':'PREVIEW-T3','予定ID':id,'日区分':'当日','並び順':3,scope:'ステージ進行','種別':'曲','内容':'見本の曲B','有効':true,stageJSON:'{"layoutId":"PREVIEW-L2","changes":"右へ移動"}'},{'項目ID':'PREVIEW-D1','予定ID':id,'日区分':'当日','時刻':'09:30','並び順':1,scope:'当日進行','種別':'予定','内容':'架空の集合確認','場所ID':'P001','有効':true}]});
 h.admin('admin_publish_month',{monthId:month});return h;}
 let h;let storageError='';try{const saved=localStorage.getItem(KEY);h=saved?restore(saved):initial();}catch(e){h=initial();storageError='端末内の保存データを読めませんでした。変更を保存する前に確認してください。';}
