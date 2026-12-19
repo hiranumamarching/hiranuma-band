@@ -20,14 +20,15 @@
   <script src="shared.js" defer></script>
   <script src="practice-plan.js" defer></script>
   <script src="layout-mobile.js" defer></script>
-  <script src="admin.js?v=local-duty-20261025" defer></script>
+  <script src="admin.js?v=agenda1" defer></script>
+  <link rel="stylesheet" href="agenda.css?v=1">
 </head>
 <body class="app-shell">
   <header class="app-header"><div class="shell app-brand"><img src="icons/icon-192.png" width="48" height="48" alt="平沼マーチングバンド"><div><p class="eyebrow">平沼マーチングバンド</p><h1>運営管理</h1></div><span class="app-mode">プレビュー</span></div></header>
-  <aside class="card preview-notice" aria-label="プレビューの説明">
+  <details class="card preview-notice"><summary>端末内に保存 · プレビュー設定</summary><div aria-label="プレビューの説明">
     <p class="local-label">このブラウザー内に保存</p>
     <details><summary>プレビューの説明・画面切替</summary><p>架空データ専用の操作確認用です。実名・連絡先は入力しないでください。「公開」も端末内の模擬操作で、共有保存・認証は検証できません。</p><p>ホーム画面から起動するとSafariとは保存領域が分かれる場合があります。入力済みデータは元のSafariで確認し、バックアップを保管してください。自動移行はしません。</p><nav aria-label="役割別プレビュー"><a href="admin.html">管理者</a> ／ <a href="parent.html">保護者</a> ／ <a href="teacher.html">先生</a></nav><button type="button" id="preview-reset">架空データを初期状態に戻す</button></details>
-  </aside>
+  </div></details>
   <main class="shell">
     <p id="message" role="status" aria-live="polite">読み込み中です…</p>
     <section id="connection" class="card" hidden>
@@ -38,10 +39,12 @@
     </section>
     <fieldset id="workspace" hidden>
       <legend class="sr-only">月間運営</legend>
-      <div class="toolbar"><strong id="month-title"></strong><span id="save-state"></span><button id="save" class="primary" type="button">下書きを保存</button><button id="go-publish" type="button" hidden>公開へ進む</button><button class="subtle" id="reload" type="button">再読み込み</button><button class="subtle" id="forget" type="button">この端末の認証を解除</button></div>
+      <div class="toolbar"><strong id="month-title"></strong><span id="save-state"></span><button id="save" class="primary" type="button">下書きを保存</button><button id="go-publish" type="button" hidden>公開へ進む</button></div>
       <nav id="tabs" aria-label="主な作業" class="tabs admin-main-tabs"></nav>
+
       <nav id="utility-tabs" aria-label="補助メニュー" class="utility-tabs"></nav>
       <section id="panel" aria-live="off"></section>
+      <details class="tools"><summary>その他の操作</summary><button class="subtle" id="reload" type="button">再読み込み</button><button class="subtle" id="forget" type="button">この端末の認証を解除</button></details>
     </fieldset>
   </main>
 </body>
