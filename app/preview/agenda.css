@@ -206,3 +206,22 @@
 .guide-row span { white-space:pre-line; font-weight:400; }
 .settings-view .agenda-filters button { padding-inline:0; font-size:.83rem; }
 .settings-view input { min-width:0; max-width:100%; box-sizing:border-box; }
+
+/* Match the hidden copy to the editable text so a wrapped script fits on mobile. */
+.program-line.mc-inline {display:block;padding:6px 0 14px}
+.mc-heading {display:flex;align-items:center;gap:10px;color:var(--navy);padding-bottom:4px;font-size:.91rem}
+.mc-heading strong {white-space:nowrap}
+.mc-heading > span {flex:1;min-width:0;overflow-wrap:anywhere}
+.mc-heading button.program-entry {flex:none;display:flex;align-items:center;gap:6px;color:var(--navy);width:auto;min-height:44px;font-size:.88rem;padding:6px}
+.mc-script {display:grid;grid-template-columns:minmax(0,1fr)}
+.mc-script::after,.app-shell .mc-script textarea {
+  grid-area:1 / 1;box-sizing:border-box;width:100%;min-height:84px;max-height:none;
+  font-family:inherit;font-size:16px;font-weight:400;line-height:1.7;
+  padding:10px 12px;margin:0;border:1px solid #bac5dd;
+  overflow-wrap:anywhere;white-space:pre-wrap;letter-spacing:normal;word-break:normal;
+}
+.mc-script::after {content:attr(data-copy) " ";visibility:hidden;pointer-events:none}
+.app-shell .mc-script textarea {height:auto;resize:vertical;background:#fafbff;scroll-margin-block:160px 100px}
+.app-shell .mc-script textarea:focus {background:white;border-color:var(--navy)}
+.mc-note {display:block;text-align:right;color:#875000;font-size:.8rem}
+.mc-note:empty {display:none}

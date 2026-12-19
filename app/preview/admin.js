@@ -144,6 +144,14 @@
   }
   async function requestSave() {
     if (busy || !hasChanges()) return;
+    const blankMC = data.timelineItems.find(t=>t['種別']==='MC' && t['有効']!==false &&
+      dirty.timelineItems.has(timelineKey(t)) && !String(t['内容']||'').trim());
+    if (blankMC) {
+      const field = [...document.querySelectorAll('.mc-inline textarea')].find(t=>t.closest('[data-item-id]').dataset.itemId===timelineKey(blankMC));
+      message('空欄のMCがあります。台本を入力するか、不要な場合は詳細から削除してください。',true);
+      field?.focus();
+      return;
+    }
     if (hasPendingFamily()) { message('名簿で入力中の家庭を追加するか、キャンセルしてください。',true); return; }
     const affected = sessions().filter(scheduleChanged);
     const live = affected.filter(sharedNow);
@@ -1393,7 +1401,13 @@
       timeline.push(item); data.timelineItems.push(item);
       if (anchor) BandShared.reorderTimeline(timeline,item['項目ID'],anchor['項目ID'],true).forEach(row => mark('timelineItems',timelineKey(row)));
       mark('timelineItems',timelineKey(item));
-      select(item);
+      if (kind==='MC') {
+        selectedTimelineItems.delete(sessionId);
+        draw();
+        const line=[...body.querySelectorAll('.mc-inline')].find(n=>n.dataset.itemId===timelineKey(item));
+        line?.querySelector('textarea')?.focus({preventScroll:true});
+        line?.scrollIntoView({block:'center'});
+      } else select(item);
     }
     function addButtons(box, anchor) {
       if (view === 'day') box.append(button(anchor ? '続けて予定を追加' : '＋ 予定を追加', () => add('予定',anchor), undefined, anchor ? '' : 'primary'));
@@ -1426,6 +1440,9 @@
         if (items.length > 1) actions.append(button('並べ替え', () => { reordering=true; draw(); }));
       }
       if (!items.length) body.append(el('p', dayView ? '当日の予定はまだありません。' : '曲・MCはまだありません。','muted'));
+      if (!dayView && !reordering && items.some(t=>t['種別']==='MC')) {
+        body.append(el('p','台本をタップして編集できます。担当とマイクは「詳細」から変更できます。','muted'));
+      }
       let dragging;
       for (const day of ['前日','当日']) {
         const group = items.filter(item => item['日区分'] === day);
@@ -1434,8 +1451,9 @@
         group.forEach((item,index) => {
           const line = el('div',undefined,'program-line');
           line.dataset.itemId = item['項目ID'];
+          const isMC = !dayView && item['種別']==='MC';
           const original = window.WinterSample?.mcLines.find(c=>c.id===item['項目ID'] && c.text===item['内容']);
-          const label = original?.label || item['内容'] || '内容未入力';
+          const label = original?.label || (isMC ? (item['内容']||'').trim().split('\n')[0].slice(0,24) : item['内容']) || '内容未入力';
           const row = button('', () => select(item),undefined,'program-entry');
           const prefix = dayView ? item['時刻'] || '未定' : (index+1) + '. ' + item['種別'];
           row.append(el('strong',prefix),el('span',label));
@@ -1444,8 +1462,37 @@
           const detail = dayView ? BandShared.timelinePlace(item,data.masters.places) :
             item['種別'] === 'MC' ? '話す担当　' + (stage.speakerNames.join('、') || '未定') :
             data.layouts.find(l => l.sessionId === sessionId && l.id === stage.layoutId && l.active !== false)?.name;
-          if (detail) row.append(el('small',detail,'muted'));
-          line.append(row);
+          if (isMC && !reordering) {
+            line.classList.add('mc-inline');
+            const title=el('div',undefined,'mc-heading');
+            const speaker=stage.speakerNames.join('、') || '未指定';
+            row.replaceChildren(el('span','詳細'));
+            row.setAttribute('aria-label',prefix+'の担当・マイクなどの詳細');
+            title.append(el('strong',prefix),el('span','話す担当　'+speaker),row);
+            const grow=el('div',undefined,'mc-script');
+            const input=el('textarea');
+            input.rows=2;
+            input.value=item['内容'] || '';
+            input.placeholder='ここにMCの台本を入力';
+            input.setAttribute('aria-label',day+' '+prefix+' '+speaker+'の台本');
+            const note=el('small',undefined,'mc-note');
+            const sync=()=>{
+              grow.dataset.copy=input.value;
+              note.textContent=!input.value.trim()?'台本が未入力です':dirty.timelineItems.has(timelineKey(item))?'未保存':'';
+            };
+            input.addEventListener('input',()=>{
+              item['内容']=input.value;
+              mark('timelineItems',timelineKey(item));
+              sync();
+              more.open=false;
+            });
+            sync();
+            grow.append(input);
+            line.append(title,grow,note);
+          } else {
+            if (detail) row.append(el('small',detail,'muted'));
+            line.append(row);
+          }
           if (reordering) {
             line.draggable = true;
             line.addEventListener('dragstart', e => { dragging=item; e.dataTransfer.setData('text/plain',item['項目ID']); });
