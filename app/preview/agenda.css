@@ -75,3 +75,27 @@
 }
 #save-state { white-space:pre-line; }
 .app-shell #workspace.save-needed.event-view > .toolbar { position:static; }
+
+/* 日常操作を1段にまとめ、補助メニューは必要な時だけ開く。 */
+.app-shell #tabs { display:grid; grid-template-columns:1.22fr 1.1fr .8fr .94fr; gap:5px; }
+.app-shell #tabs button { min-width:0; min-height:44px; font-size:clamp(.8rem,3.6vw,1rem); padding:6px 1px; }
+#tabs .more-tabs { background:transparent; color:var(--muted); border-color:transparent; font-weight:500; }
+#tabs .more-tabs::after { content:'▾'; margin-left:3px; }
+#tabs .more-tabs[aria-expanded=true]::after { content:'▴'; }
+#tabs .more-tabs[aria-expanded=true],#tabs .more-tabs.current { color:var(--navy); background:#e7ebfc; }
+#utility-tabs:not([hidden]) { display:grid; grid-template-columns:1fr 1fr 1.65fr; gap:6px; margin:0 0 12px; }
+#utility-tabs button { min-height:44px; padding:5px 2px; font-size:.85rem; }
+.event-selector .single-event { margin:0 0 6px; font-size:1.08rem; overflow-wrap:anywhere; }
+.session-add-dialog h2 { margin:0 0 12px; font-size:1.12rem; }
+.session-add-dialog h3 { margin:12px 0 6px; font-size:.94rem; }
+.session-add-dialog input[type=date] { display:block; width:100%; min-width:0; max-width:100%; min-height:44px; appearance:none; background:white; }
+.session-add-dialog .pills { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:0; }
+.session-add-dialog .pills button { padding:6px 0; font-size:.86rem; border-radius:9px; min-width:0; min-height:44px; }
+.session-add-dialog p { margin:10px 0 0; font-size:.86rem; }
+.session-add-dialog .time-preview { color:var(--navy); background:#f1f4ff; padding:9px 12px; white-space:pre-line; border-radius:10px; }
+.session-add-dialog .error:empty { display:none; }
+.session-add-dialog .session-actions { display:grid; grid-template-columns:1fr 1fr; }
+.session-add-dialog .session-actions button { padding-inline:4px; min-height:44px; }
+@media(max-width:345px) {
+ .session-add-dialog .pills { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

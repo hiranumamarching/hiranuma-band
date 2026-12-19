@@ -21,8 +21,8 @@
   <script src="practice-plan.js" defer></script>
   <script src="layout-mobile.js" defer></script>
   <script src="participation.js?v=1" defer></script>
-  <script src="admin.js?v=publish5" defer></script>
-  <link rel="stylesheet" href="agenda.css?v=publish5">
+  <script src="admin.js?v=nav6" defer></script>
+  <link rel="stylesheet" href="agenda.css?v=nav6">
 </head>
 <body class="app-shell">
   <header class="app-header"><div class="shell app-brand"><img src="icons/icon-192.png" width="48" height="48" alt="平沼マーチングバンド"><div><p class="eyebrow">平沼マーチングバンド</p><h1>運営管理</h1></div><span class="app-mode">プレビュー</span></div></header>
@@ -44,9 +44,9 @@
       <div id="operation-result" role="status" hidden></div>
       <nav id="tabs" aria-label="主な作業" class="tabs admin-main-tabs"></nav>
 
-      <nav id="utility-tabs" aria-label="補助メニュー" class="utility-tabs"></nav>
+      <nav id="utility-tabs" hidden aria-label="補助メニュー" class="utility-tabs"></nav>
       <section id="panel" aria-live="off"></section>
-      <details class="tools"><summary>その他の操作</summary><button class="subtle" id="reload" type="button">再読み込み</button><button class="subtle" id="forget" type="button">この端末の認証を解除</button></details>
+      <details class="tools"><summary>再読み込み・認証解除</summary><button class="subtle" id="reload" type="button">再読み込み</button><button class="subtle" id="forget" type="button">この端末の認証を解除</button></details>
     </fieldset>
   </main>
 </body>
