@@ -1,0 +1,58 @@
+header {padding:10px 0}
+header h1 {font-size:1.2rem;margin:0}
+main.shell {padding:0 12px calc(90px + env(safe-area-inset-bottom))}
+.demo {font-size:.82rem;color:var(--navy)}
+.demo summary {min-height:44px;align-content:center;cursor:pointer}
+#message:empty {display:none}
+#tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 10px}
+#tabs button,.pills button {min-height:44px;padding:6px;font-size:.89rem;border-radius:10px}
+#panel > .pills[aria-label="対象月"],#months {display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#panel > .pills[aria-label="対象月"] button,#months button {flex:1 0 105px}
+.teacher-month {display:block;background:none;border:0;padding:0}
+.teacher-month h2 {display:none}
+.teacher-card > p {font-size:.8rem}
+.teacher-grid-card {padding:0;overflow:hidden}
+.teacher-grid thead th:first-child {width:34%}
+.teacher-grid th,.teacher-grid td {padding:7px 2px}
+.teacher-grid .teacher-day-date {white-space:normal;font-size:.91rem;padding-left:7px}
+.teacher-day-date small {font-size:.76rem;overflow-wrap:anywhere}
+.teacher-grid .merged-state {display:table-cell;white-space:normal;font-size:.84rem}
+.answer-buttons {grid-template-columns:repeat(2,44px);gap:4px}
+.answer-choice {width:44px;min-height:44px;font-size:1.18rem;border-radius:12px}
+.answer-status {display:block;min-height:1.45em;color:#914100;font-size:.76rem}
+.answer-choice[data-value="×"][aria-pressed=true] {background:#9e3550;border-color:#9e3550}
+.answer-context,.response-state {font-size:.87rem}
+.answer-context {display:flex;justify-content:space-between;gap:8px;margin:12px 0 6px}
+.pending {color:#904200;font-weight:600}
+details.response-day {margin:10px 0;scroll-margin-top:8px}
+details.response-day > summary {padding:12px 14px;position:relative}
+details.response-day > summary::after {content:'⌄';position:absolute;top:9px;right:14px;font-size:1.15rem}
+details.response-day[open] > summary::after {content:'⌃'}
+.response-day .session-head {justify-content:flex-start;padding-right:22px}
+.response-day h2 {font-size:1.04rem}
+.day-time,.response-state {display:block;margin-top:5px}
+.day-time {font-weight:600;font-size:.95rem}
+.response-state {border-top:1px solid var(--line);margin-top:8px;padding-top:7px}
+.session-body {padding:0 12px 12px}
+.member:first-child {border:0;padding-top:0}
+.session-body .slot-row {grid-template-columns:36px 1fr;gap:5px}
+.slot-row .pills {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.slot-row .pills button {padding:4px 1px;font-size:.86rem}
+.slot-row button:first-child[aria-pressed=true] {background:#fff2df;color:#844413;border-color:#ddab66}
+.slot-row button:last-child[aria-pressed=true] {background:#9e3550;border-color:#9e3550}
+.session-body input {font-size:16px;scroll-margin-bottom:110px}
+.duty {padding:10px 6px}
+.duty p {font-size:.86rem}
+.save-bar,.parent-save-bar {position:fixed;inset:auto 0 0;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:8;padding:9px max(12px,calc((100vw - 928px)/2)) calc(9px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+.save-bar p,.save-bar #save-state {margin:0;font-size:.82rem;line-height:1.4}
+.save-bar button {width:auto;flex:none;min-height:46px;border-radius:12px;font-size:.91rem;padding:6px 12px}
+button,summary {touch-action:manipulation;scroll-margin-bottom:90px}
+@media(max-width:350px){
+ .teacher-grid thead th:first-child {width:32%}
+ .teacher-grid th,.teacher-grid td {padding-inline:1px}
+ .answer-buttons {gap:2px}
+ .teacher-grid .teacher-day-date {font-size:.82rem;padding-left:3px}
+ .slot-row .pills button {font-size:.8rem}
+ .save-bar button {padding-inline:7px;font-size:.83rem}
+}
+@media(min-width:700px){#tabs {grid-template-columns:repeat(4,1fr)}}
