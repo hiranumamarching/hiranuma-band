@@ -110,7 +110,13 @@ window.BandShared = (() => {
   }
   function layoutMode(layout) { return layoutViewModes.get(layout.id) || (layout.items.some(item => pairedPerson(layout, item)) ? 'combined' : 'separate'); }
   function setLayoutMode(layout, mode) { if (mode !== 'combined' && mode !== 'separate') throw new Error('表示方式が不正です。'); layoutViewModes.set(layout.id, mode); }
-  function renderLayout(container, layout, onSelect) {
+  function renderLayout(container, layout, onSelect, personId='') {
+    if (window.WinterSample && layout.sessionId==='WINTER-SHOW' && !onSelect) {
+      const view=el('section',undefined,'layout-view');
+      view.append(el('h3',layout.name),window.WinterSample.fixedBoard(layout,personId));
+      container.append(view);
+      return view;
+    }
     const section = el('section', undefined, 'layout-view'); section.append(el('h3', layout.name || '配置図'));
     const mode = layoutMode(layout); const switches = el('div', undefined, 'layout-controls'); switches.setAttribute('role', 'group'); switches.setAttribute('aria-label', '配置図の表示方式');
     [['separate', '人と楽器を別表示'], ['combined', '名前＋担当楽器を一体表示']].forEach(([value,label]) => { const button = el('button', label); button.type = 'button'; button.setAttribute('aria-pressed', String(mode === value)); button.addEventListener('click', () => { setLayoutMode(layout,value); const holder = el('div'); section.replaceWith(renderLayout(holder,layout,onSelect)); }); switches.append(button); }); section.append(switches);
@@ -156,7 +162,7 @@ window.BandShared = (() => {
       [ordered[index],ordered[index+1]].forEach((item,n)=>{const cue=el('article',undefined,'slot');cue.append(el('strong',n===0?'今の確認項目':'次の項目'));if(!item){cue.append(el('p','最後の項目です'));cues.append(cue);return;}
         cue.append(el('h3',`${item.day} ${item.kind} · ${item.title}`));if(personId)cue.append(el('p',`あなたの役割：${(item.roles?.[personId] || []).join('・') || '指定なし'}`));
         const enriched={...item,stage:{...item.stage,layoutName:layouts.find(l=>l.id===item.stage?.layoutId)?.name}};stageSummary(enriched).forEach(line=>cue.append(el('p',line)));
-        const layout=layouts.find(l=>l.id===item.stage?.layoutId);if(layout){const detail=el('details');detail.append(el('summary','この曲の配置図'));renderLayout(detail,layout);cue.append(detail);}cues.append(cue);
+        const layout=layouts.find(l=>l.id===item.stage?.layoutId);if(layout){const detail=el('details');detail.append(el('summary','この曲の配置図'));renderLayout(detail,layout,null,personId);cue.append(detail);}cues.append(cue);
       });wrap.append(cues);
       const controls=el('div',undefined,'layout-controls');[['前の項目',index-1],['次の項目',index+1]].forEach(([label,next])=>{const b=el('button',label);b.type='button';b.disabled=next<0||next>=ordered.length;b.onclick=()=>{selected=ordered[next].id;progressPositions.set(key,selected);draw();};controls.append(b);});wrap.append(controls);
       const list=el('div',undefined,'stage-list');ordered.forEach((item,i)=>{const b=el('button',`${i+1}. ${item.day} ${item.kind} · ${item.title}${personId && item.roles?.[personId]?.length ? ' ／あなた：'+item.roles[personId].join('・') : ''}`,'stage-row');b.type='button';b.setAttribute('aria-pressed',String(item.id===selected));b.onclick=()=>{selected=item.id;progressPositions.set(key,selected);draw();};list.append(b);});wrap.append(list);

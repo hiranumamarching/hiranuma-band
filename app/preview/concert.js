@@ -127,7 +127,146 @@
     section.append(title,link,document.createElement('br'),note);
     return section;
   }
-  window.WinterSample={seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
+  // The winter show uses one stage. Layout pairs hold only the cast for each song.
+  const stations = [
+    ['ビブラフォン',1,1],['トライアングル',3,1],['ドラム2',7,1],
+    ['グロッケン1',1,2],['グロッケン2',3,2],['木琴3',5,2],['ドラム1',7,2],
+    ['木琴1',2,3],['木琴2',4,3]
+  ];
+  const selected = new Map();
+  function node(tag,css,text) {
+    const el=document.createElement(tag);
+    if (css) el.className=css;
+    if (text!=null) el.textContent=text;
+    return el;
+  }
+  function cast(layout) {
+    const map=new Map();
+    for (const p of layout?.items||[]) {
+      if (p.kind!=='person') continue;
+      const instrument=BandShared.layoutModel.pairedInstrument(layout,p.id);
+      if (instrument) map.set(instrument.label,p);
+    }
+    return map;
+  }
+  function fixedBoard(layout,personId,edit) {
+    const group=node('div','winter-board');
+    const assignments=cast(layout);
+    const positions=[];
+    const grid=node('div','winter-grid');
+    grid.setAttribute('aria-label','楽器配置・下が客席');
+    for (const [label,x,y] of stations) {
+      const player=assignments.get(label);
+      const self=!!personId && player?.memberId===personId;
+      if (self) positions.push(label);
+      const box=node(edit?'button':'div','winter-place'+(self?' is-mine':''));
+      box.style.gridColumn=x+' / span 2';
+      box.style.gridRow=String(y);
+      const name=player?.label||'—';
+      box.append(node('span','winter-instrument',label),node('strong','winter-name',name));
+      if (self) box.append(node('span','winter-badge','★ 自分'));
+      if (edit) {
+        box.type='button';
+        box.setAttribute('aria-label',label+'の担当を変更　'+name);
+        box.onclick=()=>edit(label,player);
+      }
+      grid.append(box);
+    }
+    if (personId) {
+      const text=positions.length?'★ 自分の位置　'+positions.join('・'):
+        !layout?'この曲の担当は未設定です':'この曲での楽器の割り当てはありません';
+      group.append(node('p','winter-position',text));
+    }
+    group.append(node('div','winter-back','ステージ奥'),grid,node('div','winter-front','客席側'));
+    const extra=[...assignments].filter(([key])=>!stations.some(([name])=>key===name));
+    if (extra.length) group.append(node('p','muted','配置未定　'+extra.map(([k,p])=>k+'：'+p.label).join('、')));
+    return group;
+  }
+  function songBoard(items,layouts,personId='',editor=null) {
+    const list=items.filter(t=>t.kind==='曲').sort(BandShared.stageOrder);
+    const section=node('section','card winter-switch');
+    section.id='personal-layout';
+    if (!list.length) { section.append(node('p','','曲の登録がありません。')); return section; }
+    const key=editor?'admin':'family';
+    const findLayout=t=>layouts.find(l=>l.active!==false&&l.sessionId===id&&l.id===t.stage.layoutId);
+    const start=list.find(t=>t.id===selected.get(key)) || list.find(t=>t.id===params.get('song')) ||
+      list.find(t=>personId && findLayout(t)?.items.some(p=>p.memberId===personId)) || list[0];
+    let index=list.indexOf(start);
+    const controls=node('div','winter-controls');
+    function arrow(label,offset) {
+      const b=node('button','',offset===1?'›':'‹');
+      b.type='button';b.setAttribute('aria-label',label);
+      b.onclick=()=>{index+=offset;draw();};return b;
+    }
+    const prev=arrow('前の曲',-1),next=arrow('次の曲',1);
+    const picker=node('select');
+    picker.setAttribute('aria-label','曲を選ぶ');
+    list.forEach((item,i)=>picker.add(new Option((i+1)+'　'+item.title,i)));
+    picker.onchange=()=>{index=picker.selectedIndex;draw();};
+    controls.append(prev,picker,next);
+    const display=node('div');
+    section.append(node('h2','','曲ごとの立ち位置'),controls,display);
+    const foot=node('details','family-notes');
+    foot.append(node('summary','','元の楽器配置と見比べる'),stageMap());
+    section.append(node('small','muted','下が客席です。楽器番号、右側のドラム枠、奥のビブラフォンとトライアングルは仮設定です。'),foot);
+    function draw() {
+      const item=list[index];
+      selected.set(key,item.id);
+      picker.selectedIndex=index;prev.disabled=!index;next.disabled=index===list.length-1;
+      const layout=findLayout(item);
+      const assignments=cast(layout);
+      const custom=layout && (layout.items.length!==assignments.size*2 ||
+        [...assignments.values()].some(p=>!p.memberId));
+      display.replaceChildren(node('strong','winter-song',item.title));
+      function edit(label,player) {
+        const dialog=node('dialog','winter-editor');
+        const choice=node('select');
+        choice.setAttribute('aria-label','担当する子ども');
+        choice.add(new Option('担当なし',''));
+        const assigned=cast(layout);
+        editor.members.forEach(m=>{
+          const current=[...assigned].find(([,p])=>p.memberId===m['子どもID']);
+          choice.add(new Option(m['氏名']+(current?'（'+current[0]+'）':''),m['子どもID']));
+        });
+        choice.value=player?.memberId||'';
+        const note=node('p','muted');
+        const ok=node('button','primary','変更する');
+        const cancel=node('button','','キャンセル');
+        ok.type=cancel.type='button';
+        function describe() {
+          const other=[...assigned].find(([k,p])=>k!==label && p.memberId===choice.value);
+          ok.disabled=choice.value===(player?.memberId||'');
+          note.textContent=other?(player?other[0]+'と担当を入れ替えます。':other[0]+'から移動します。'):'この曲だけを変更します。';
+        }
+        choice.onchange=describe;describe();
+        cancel.onclick=()=>dialog.close();
+        ok.onclick=()=>{
+          if (ok.disabled) return;
+          const other=[...assigned].find(([k,p])=>k!==label && p.memberId===choice.value);
+          if (other) player?assigned.set(other[0],player):assigned.delete(other[0]);
+          const member=editor.members.find(m=>m['子どもID']===choice.value);
+          if (member) assigned.set(label,{memberId:choice.value,label:member['氏名']});
+          else assigned.delete(label);
+          const pairs=[];
+          for (const [instrument,p] of assigned) {
+            const station=stations.find(([k])=>k===instrument);
+            const x=station?station[1]*12.5:p.x, y=station?station[2]*28-16:p.y;
+            const code='W'+pairs.length;
+            pairs.push({id:code,kind:'person',label:p.label,memberId:p.memberId||'',x,y},
+              {id:'PAIR-'+code,kind:'instrument',label:instrument,memberId:'',x,y:Math.min(90,y+13)});
+          }
+          editor.update(item,layout,pairs);
+          dialog.close();draw();
+        };
+        dialog.append(node('h2','',label+'の担当'),node('p','',item.title),choice,note,cancel,ok);
+        section.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+      }
+      if (editor) display.append(node('p','muted',custom?'個別に編集した配置があるため、この曲は表示のみです。':'楽器をタップして担当を変更。保存後、テスト版で月を公開すると個人カードに反映されます。'));
+      display.append(fixedBoard(layout,personId,editor&&!custom?edit:null));
+    }
+    draw();return section;
+  }
+  window.WinterSample={songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const banner=document.createElement('div');
     banner.className='card';

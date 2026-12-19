@@ -382,7 +382,11 @@
     const event = (data.events || []).find(event => event['予定ID'] === state.cardSession);
     if (window.WinterSample) {
       const who = people.find(([id])=>id===state.cardPerson)?.[1];
-      if (state.cardSession==='WINTER-SHOW') winterCueCard(panel,data,who);
+      if (state.cardSession==='WINTER-SHOW') {
+        panel.append(window.WinterSample.songBoard(
+          data.stageItems.filter(t=>t.sessionId===state.cardSession),data.layouts,state.cardPerson));
+        winterCueCard(panel,data,who);
+      }
       const summary = el('section',undefined,'card');
       summary.append(el('h2',who+'の担当早見表'));
       const duties = data.timelineItems.filter(t=>t['予定ID']===state.cardSession && t.scope==='当日進行' &&
@@ -398,13 +402,13 @@
         const layout = data.layouts.find(l=>l.id===cue.stage.layoutId && l.sessionId===cue.sessionId);
         if (layout) {
           line.append(label);
-          BandShared.renderLayout(line,layout);
+          BandShared.renderLayout(line,layout,null,state.cardPerson);
           summary.append(line);
         } else summary.append(el('p',cue.title+'　'+cue.roles[state.cardPerson].join('・')));
       }
       if (!cues.length && !duties.length) summary.append(el('p','担当の登録はありません。'));
       if (summary.childElementCount>1) panel.append(summary);
-      if (state.cardSession==='WINTER-SHOW') panel.append(window.WinterSample.stageMap());
+
     }
     const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${event[key]}`)); }); panel.append(info);
     const dayCard = el('section', undefined, 'card');
@@ -429,7 +433,7 @@
     const layouts = (data.layouts || []).filter(layout => layout.sessionId === state.cardSession);
     if (layouts.length) { const link = el('a', '公開配置図を確認'); link.href = '#personal-layout'; card.append(link); }
     panel.append(card);
-    if (layouts.length) { const section = el('section', undefined, 'card'); section.id = 'personal-layout'; section.append(el('h2', '公開配置図')); layouts.forEach(layout => BandShared.renderLayout(section, layout)); panel.append(section); }
+    if (layouts.length && !(window.WinterSample && state.cardSession==='WINTER-SHOW')) { const section = el('section', undefined, 'card'); section.id = 'personal-layout'; section.append(el('h2', '公開配置図')); layouts.forEach(layout => BandShared.renderLayout(section, layout)); panel.append(section); }
   }
   function renderGuide(panel) {
     const references = state.data.references || {};

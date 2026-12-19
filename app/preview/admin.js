@@ -1496,8 +1496,27 @@
       times.hidden = basic.hidden;
       actions.hidden = view === 'layout';
       if (view === 'layout') {
-        if (window.WinterSample && sessionId==='WINTER-SHOW') body.append(window.WinterSample.stageMap());
-        body.append(layoutEditor(session));
+        if (window.WinterSample && sessionId==='WINTER-SHOW') {
+          const songs=timeline.filter(t=>t['有効']!==false && t.scope==='ステージ進行' && t['種別']==='曲');
+          body.append(window.WinterSample.songBoard(songs.map(stageDisplay),data.layouts,'',{
+            members: sortedMembers(),
+            update(item,layout,pairs) {
+              if (busy) return;
+              const row=songs.find(t=>t['項目ID']===item.id);
+              const stage=BandShared.readStage(row);
+              if (!layout || songs.some(t=>t!==row && BandShared.readStage(t).layoutId===layout.id)) {
+                layout={id:'LAY-'+crypto.randomUUID(),sessionId,name:item.title,notes:'固定配置',items:[],active:true};
+                data.layouts.push(layout);
+                stage.layoutId=item.stage.layoutId=layout.id;
+                if (stage.changes==='担当の記載なし。配置は要確認') stage.changes='';
+                row.stageJSON=JSON.stringify(stage);
+                mark('timelineItems',timelineKey(row));
+              }
+              layout.items=pairs;
+              mark('layouts',layout.id);
+            }
+          }));
+        } else body.append(layoutEditor(session));
       }
       else if (current) {
         const back = button(view === 'day' ? '‹ 流れに戻る' : '‹ 曲・MCに戻る', () => select(null));

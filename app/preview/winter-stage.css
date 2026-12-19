@@ -1,0 +1,18 @@
+.winter-switch {min-width:0;scroll-margin-top:90px}
+.winter-switch .winter-controls {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center}
+.winter-controls button {padding:0;min-width:0;height:44px;font-size:1.5rem;line-height:1;border-radius:12px}
+.winter-controls select,.winter-editor select {width:100%;min-width:0;min-height:44px;font-size:16px;background:white;border:1px solid var(--line);color:var(--navy);border-radius:10px;padding:0 6px;text-overflow:ellipsis}
+.winter-song {display:block;margin:12px 0 6px;font-size:1.05rem;min-height:2.8em;line-height:1.4;overflow-wrap:anywhere}
+.winter-board {container-type:inline-size;margin:8px 0 12px;border:1px solid #ced7e6;border-radius:14px;padding:6px;background:#f2f5fa;color:#243553}
+.winter-board .winter-position {text-align:center;font-size:.9rem;font-weight:700;margin:4px 0}
+.winter-grid {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,minmax(88px,auto));gap:5px 3px}
+.winter-grid .winter-place {display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 1px;gap:4px;min-width:0;line-height:1.3;text-align:center;border-radius:9px;background:white;color:#253653;border:1px solid #cbd5e4;box-shadow:none;overflow-wrap:anywhere;white-space:normal}
+.winter-instrument {font-size:clamp(10px,3.3cqw,15px);font-weight:500}
+.winter-name {font-size:clamp(11px,3.7cqw,17px);font-weight:700}
+.winter-grid .is-mine {background:#075b49;border-color:#064e40;color:white;box-shadow:0 0 0 2px #77d2aa}
+.winter-badge {border-radius:6px;background:#fff5b6;color:#174a37;padding:1px 5px;font-weight:700;font-size:12px}
+.winter-back,.winter-front {text-align:center;font-weight:600;letter-spacing:.12em;font-size:12px;padding:4px}
+.winter-front {margin:8px auto 0;width:70%;border-top:2px solid #94a4be}
+.winter-editor {max-width:min(92vw,410px);width:100%;border:0;border-radius:16px;padding:20px}
+.winter-editor::backdrop {background:#10193478}
+.winter-editor button {margin:4px}

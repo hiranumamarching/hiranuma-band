@@ -439,7 +439,7 @@ function parentCard_(auth, sessionId) {
   return {
     guardians: guardians.map(function(row) { return { '保護者ID': row['保護者ID'], '表示名': row['表示名'] }; }),
     members: members.map(function(row) { return { '子どもID': row['子どもID'], '氏名': row['氏名'] }; }),
-    sessions: sessions, events: events, places: placesForReferences_(sessions, publicDaySchedule_(sessions).concat(items)), layouts: publicLayouts_(sessions), daySchedule: publicDaySchedule_(sessions), timelineItems: items,
+    sessions: sessions, events: events, places: placesForReferences_(sessions, publicDaySchedule_(sessions).concat(items)), layouts: publicLayouts_(sessions, allowedIds), daySchedule: publicDaySchedule_(sessions), timelineItems: items,
     stageItems: latestRows_(readTable_('timeline_items'), function(item) { return item['項目ID']; }).filter(function(item) { return asBoolean_(item['有効']) && allowedSessions[item['予定ID']] && item.scope === 'ステージ進行'; }).sort(compareStage_).map(function(item) { return publicStage_(item, allowedIds); })
   };
 }
@@ -1438,10 +1438,11 @@ function layoutRows_() {
     return { id: row['配置図ID'], sessionId: row['予定ID'], name: row['図名'], notes: row['備考'], items: JSON.parse(row['配置JSON'] || '[]'), active: true };
   });
 }
-function publicLayouts_(sessions) {
+function publicLayouts_(sessions, householdIds) {
   const allowed = indexBy_(sessions, '予定ID');
   return layoutRows_().filter(function(row) { return allowed[row.sessionId] && allowed[row.sessionId]['種別'] === '本番'; }).map(function(row) {
-    return { id: row.id, sessionId: row.sessionId, name: row.name, notes: row.notes, items: row.items.map(function(item) { return { id: item.id, kind: item.kind, label: item.label, x: item.x, y: item.y }; }) };
+    return { id: row.id, sessionId: row.sessionId, name: row.name, notes: row.notes, items: row.items.map(function(item) { const own = row.sessionId==='WINTER-SHOW' && householdIds && householdIds[item.memberId];
+      return { id: item.id, kind: item.kind, label: item.label, x: item.x, y: item.y, ...(own?{memberId:item.memberId}:{}) }; }) };
   });
 }
 function adminSaveLayouts_(records) {
