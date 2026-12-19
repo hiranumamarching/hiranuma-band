@@ -1441,7 +1441,7 @@
       }
       if (!items.length) body.append(el('p', dayView ? '当日の予定はまだありません。' : '曲・MCはまだありません。','muted'));
       if (!dayView && !reordering && items.some(t=>t['種別']==='MC')) {
-        body.append(el('p','台本をタップして編集できます。担当とマイクは「詳細」から変更できます。','muted'));
+        body.append(el('p','台本を入力し、話す人を選びます。マイクの受け渡しは「詳細」で設定できます。','muted'));
       }
       let dragging;
       for (const day of ['前日','当日']) {
@@ -1468,7 +1468,7 @@
             const speaker=stage.speakerNames.join('、') || '未指定';
             row.replaceChildren(el('span','詳細'));
             row.setAttribute('aria-label',prefix+'の担当・マイクなどの詳細');
-            title.append(el('strong',prefix),el('span','話す担当　'+speaker),row);
+            title.append(el('strong',prefix),el('span',original?.label || '台本'),row);
             const grow=el('div',undefined,'mc-script');
             const input=el('textarea');
             input.rows=2;
@@ -1488,7 +1488,16 @@
             });
             sync();
             grow.append(input);
-            line.append(title,grow,note);
+            const draft=BandShared.readStage(item);
+            const reminder=el('small',undefined,'mc-warning');
+            const speakers=mcPeople(draft,'speakers',()=>{
+              item.stageJSON=JSON.stringify(draft);
+              mark('timelineItems',timelineKey(item));
+              input.setAttribute('aria-label',day+' '+prefix+'の台本');
+              reminder.textContent=draft.microphones.length?'マイクの受け渡しは変更していません。「詳細」で確認できます。':'';
+              sync();more.open=false;
+            });
+            line.append(title,grow,speakers,reminder,note);
           } else {
             if (detail) row.append(el('small',detail,'muted'));
             line.append(row);
@@ -1566,13 +1575,18 @@
         } else body.append(layoutEditor(session));
       }
       else if (current) {
-        const back = button(view === 'day' ? '‹ 流れに戻る' : '‹ 曲・MCに戻る', () => select(null));
+        const back = button(view === 'day' ? '‹ 流れに戻る' : '‹ 曲・MCに戻る', () => {
+          select(null);
+          const line=[...body.querySelectorAll('.mc-inline')].find(n=>n.dataset.itemId===timelineKey(current));
+          line?.scrollIntoView({block:'center'});
+        });
         actions.append(back);
         const editor = timelineEditor(current, () => {
           if (current['有効'] === false || !rows().includes(current)) select(null);
           else draw();
         });
         const insert = el('div',undefined,'event-actions');
+        if (current['種別']==='MC') insert.append(el('p','一覧に戻っても入力は残ります。保存は画面上部の「下書きを保存」から。','muted'));
         addButtons(insert,current);
         body.append(editor,insert);
       } else drawList(items);
@@ -1662,9 +1676,15 @@
     buttons.append(guardianSelect('進行項目の担当を追加', choices.filter(([id]) => !selected.includes(id)), '', id => { if(id) set('担当', [...selected, id].join(','), true); }));
     selected.forEach(id => buttons.append(button(`${choices.find(([key])=>key===id)?.[1] || '旧担当'}を外す`, () => set('担当', selected.filter(key=>key!==id).join(','), true))));
     people.append(buttons, el('p', '名簿から選んだ担当の個人カードに表示します。自由入力の名前は個人カードに自動で結び付きません。', 'muted'));
-    if (item.scope === 'ステージ進行') row.append(stageEditor(item, stage, redraw, refreshOverview));
+    const mc = !isDay && item['種別']==='MC';
+    if (mc) row.append(mcSettings(item,stage,refreshOverview));
+    else if (!isDay) row.append(stageEditor(item,stage,redraw,refreshOverview));
     people.append(field('担当の自由入力（保護者名など）', item['担当自由入力'], value => set('担当自由入力', value)), field('持ち物', item['持ち物'], value => set('持ち物', value)), field('注意点', item['注意点'], value => set('注意点', value), 'textarea'));
-    row.append(people,advanced,remove);
+    if (mc) {
+      const options=el('details',undefined,'mc-extra');
+      options.append(el('summary','その他の設定'),people,advanced);
+      row.append(options,remove);
+    } else row.append(people,advanced,remove);
     for (const section of [advanced, people, suggestions]) {
       const key = item['項目ID'] + '-' + section.firstChild.textContent;
       section.open = stageDetailsOpen.get(key) || false;
@@ -1678,6 +1698,98 @@
     return {id:item['項目ID'],day:item['日区分'],order:item['並び順'],kind:item['種別'],title:item['内容'],stage:{speakerNames:stage.speakers.map(name).filter(Boolean),prepareNames:stage.prepare.map(name).filter(Boolean),microphones:stage.microphones.map(m=>({label:m.label,fromName:name(m.from),toName:name(m.to)})),layoutId:stage.layoutId,changes:stage.changes}};
   }
   const stageDetailsOpen = new Map();
+  function mcPeople(stage,key,save) {
+    const box=el('div',undefined,'mc-people');
+    const speaker=key==='speakers';
+    const label=speaker?'話す人':'次の曲を準備する人';
+    const names=[...sortedMembers().map(m=>[m['子どもID'],m['氏名']]),
+      ...active('guardians').map(g=>[g['保護者ID'],'保護者：'+g['表示名']])];
+    function draw(extra=false) {
+      box.replaceChildren();
+      const ids=stage[key];
+      const slots=extra||!ids.length?[...ids,'']:ids;
+      slots.forEach((id,i)=>{
+        const options=names.filter(([value])=>value===id || !ids.includes(value));
+        const control=guardianSelect(label+(slots.length>1?' '+(i+1):''),options,id,value=>{
+          if (value) ids[i]=value; else ids.splice(i,1);
+          save(); draw();
+        });
+        const select=control.querySelector('select');
+        select.options[0].textContent=id?'担当を外す':'名前を選択';
+        box.append(control);
+      });
+      if (ids.length && ids.length<names.length) box.append(button(extra?'追加をやめる':'＋ もう1人',()=>{
+        draw(!extra);
+        if (!extra) box.querySelector('label:last-of-type select')?.focus();
+      },undefined,'mc-add-person'));
+    }
+    draw();
+    return box;
+  }
+  function mcSettings(item,stage,refreshOverview) {
+    const box=el('section',undefined,'mc-settings');
+    const choices=stageChoices();
+    const name=id=>choices.find(([key])=>key===id)?.[1] || '未定';
+    const micPanel=el('details');
+    const title=el('summary');
+    const list=el('div');
+    const warning=el('p',undefined,'mc-warning');
+    warning.setAttribute('role','status');
+    function update() {
+      const mics=stage.microphones;
+      const first=mics[0];
+      title.textContent='マイクの受け渡し'+(first?'　'+name(first.from)+' → '+name(first.to)+(mics.length>1?' ほか'+(mics.length-1)+'件':''):'（任意）');
+      warning.textContent=mics.some(m=>m.from && m.from===m.to)?'渡す人と受け取る人が同じです。':
+        stage.speakers.length && mics.length && !mics.some(m=>stage.speakers.includes(m.to))?'話す人とマイクを受け取る人が違います。受け渡しを確認してください。':'';
+    }
+    function save() {
+      item.stageJSON=JSON.stringify(stage);
+      mark('timelineItems',timelineKey(item));
+      update();refreshOverview();
+    }
+    function drawMics() {
+      list.replaceChildren();
+      stage.microphones.forEach((mic,i)=>{
+        const group=el('div',undefined,'mc-transfer');
+        const pair=el('div',undefined,'mc-direction');
+        pair.append(guardianSelect('渡す人',choices,mic.from,v=>{mic.from=v;save();}),
+          el('span','→'),guardianSelect('受け取る人',choices,mic.to,v=>{mic.to=v;save();}));
+        const controls=el('div',undefined,'mc-transfer-actions');
+        const label=field('マイク名（任意）',mic.label,v=>{mic.label=v;save();});
+        label.querySelector('input').placeholder='例：マイク1';
+        controls.append(label,button('この行を外す',()=>{
+          stage.microphones.splice(i,1);save();drawMics();
+        },undefined,'danger'));
+        group.append(pair,controls);list.append(group);
+      });
+    }
+    function add() {
+      stage.microphones.push({label:'',from:'',to:stage.speakers.length===1?stage.speakers[0]:''});
+      save();drawMics();
+      list.lastChild.querySelector('select').focus();
+    }
+    const speakers=mcPeople(stage,'speakers',save);
+    box.append(speakers,el('small','選んだ人の個人カードに台本が表示されます。','muted'));
+    micPanel.append(title,el('p','話す人が1人なら、追加時に受け取る人の欄に入ります。','muted'),list,button('＋ 受け渡しを追加',add));
+    drawMics();update();
+    const prep=el('details');
+    const prepTitle=el('summary');
+    function describePrep(){
+      prepTitle.textContent='MC中に次の曲を準備する人'+(stage.prepare.length?'　'+stage.prepare.map(name).join('・'):'（任意）');
+    }
+    describePrep();
+    prep.append(prepTitle,el('p','演奏の準備を始めてほしい人を選ぶと、個人カードに「次の準備」と表示されます。','muted'),
+      mcPeople(stage,'prepare',()=>{save();describePrep();}));
+    box.append(micPanel,warning,prep);
+    if (stage.layoutId || stage.changes) {
+      const legacy=el('details');
+      legacy.append(el('summary','登録済みの配置・持ち替え'),
+        guardianSelect('配置図',data.layouts.filter(l=>l.sessionId===item['予定ID'] && l.active!==false).map(l=>[l.id,l.name]),stage.layoutId,v=>{stage.layoutId=v;save();}),
+        field('持ち替え',stage.changes,v=>{stage.changes=v;save();},'textarea'));
+      box.append(legacy);
+    }
+    return box;
+  }
   function stageEditor(item, stage, redraw, refreshOverview) {
     const box=el('section',undefined,'stage-editor');
     const save=(redrawNow=false)=>{item.stageJSON=JSON.stringify(stage);mark('timelineItems',timelineKey(item));if(redrawNow)redraw();else refreshOverview();};const choices=stageChoices();

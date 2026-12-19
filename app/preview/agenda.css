@@ -225,3 +225,19 @@
 .app-shell .mc-script textarea:focus {background:white;border-color:var(--navy)}
 .mc-note {display:block;text-align:right;color:#875000;font-size:.8rem}
 .mc-note:empty {display:none}
+.mc-people {display:flex;gap:6px;flex-wrap:wrap;align-items:end;margin:8px 0}
+.mc-people label {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;flex:1 1 175px;margin:0;font-size:.88rem;font-weight:600;min-width:0}
+.mc-people select,.mc-transfer select {font:inherit;font-size:16px;min-width:0;width:100%;min-height:44px;background:white;color:var(--ink);border:1px solid #bbc6da;border-radius:9px;padding:6px;text-overflow:ellipsis}
+.mc-people .mc-add-person {color:var(--navy);background:none;border:0;width:auto;padding:4px 6px;font-size:.84rem;min-height:44px}
+.mc-settings > details {border-top:1px solid var(--line);margin:9px 0 0}
+.mc-settings summary,.mc-extra > summary {font-size:.91rem;color:var(--navy);font-weight:600;min-height:44px;padding:12px 0;overflow-wrap:anywhere}
+.mc-settings .muted,.mc-warning {font-size:.83rem}
+.mc-warning {display:block;color:#854b00}
+.mc-warning:empty {display:none}
+.mc-transfer {background:#f2f5fa;border-radius:10px;margin:8px 0;padding:10px}
+.mc-direction,.mc-transfer-actions {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:end}
+.mc-transfer-actions {grid-template-columns:minmax(0,1fr) auto;margin-top:10px}
+.mc-transfer label {font-size:.85rem;margin:0;min-width:0}
+.mc-transfer-actions button {font-size:.82rem;padding:5px;background:white}
+.mc-direction > span {line-height:44px}
+.mc-settings .mc-people {margin-bottom:4px}
