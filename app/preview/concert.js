@@ -86,7 +86,27 @@
     h.admin('admin_publish_month',{monthId:month});
     return h;
   }
-  window.WinterSample={seed,month,view:params.get('view'),person:params.get('person')||'M001'};
+  function stageMap() {
+    const section=document.createElement('section');
+    section.className='card';
+    const title=document.createElement('h3');
+    title.textContent='12月19日 ｜ 楽器の基本配置';
+    const link=document.createElement('a');
+    link.href='winter-stage.svg';
+    link.target='_blank';
+    link.rel='noopener';
+    const img=document.createElement('img');
+    img.src=link.href;
+    img.width=1200;
+    img.style.cssText='display:block;width:100%;height:auto;margin:8px 0';
+    img.alt='下が客席。手前に木琴2台、奥にグロッケン2台と木琴1台、右にシンバル2台・スネア・チャイム。';
+    link.append(img,'図を拡大 ↗');
+    const note=document.createElement('small');
+    note.textContent='元の表の図形から再現。曲別の奏者の位置は仮配置です。';
+    section.append(title,link,document.createElement('br'),note);
+    return section;
+  }
+  window.WinterSample={seed,stageMap,month,view:params.get('view'),person:params.get('person')||'M001'};
   document.addEventListener('DOMContentLoaded',()=>{
     const banner=document.createElement('div');
     banner.className='card';

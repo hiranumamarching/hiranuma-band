@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 490" width="1200" height="490" lang="ja" role="img" aria-labelledby="title desc">
+  <title id="title">12月19日 クリスマスコンサート 楽器配置</title>
+  <desc id="desc">客席を下にして左奥にグロッケン2台、右奥に木琴1台、手前に木琴2台。右側はシンバル2台とスネア、チャイム。</desc>
+  <rect width="1200" height="490" rx="24" fill="#f5f8fd"/>
+  <g fill="#d5e9fa" stroke="#456794" stroke-width="2.6">
+    <rect x="24" y="59" width="198" height="85" rx="9"/>
+    <rect x="334" y="59" width="198" height="85" rx="9"/>
+    <rect x="675" y="59" width="198" height="85" rx="9"/>
+    <rect x="147" y="228" width="198" height="85" rx="9"/>
+    <rect x="517" y="228" width="198" height="85" rx="9"/>
+    <ellipse cx="947" cy="245" rx="59" ry="57"/>
+    <ellipse cx="1035" cy="142" rx="59" ry="57"/>
+    <ellipse cx="1117" cy="237" rx="59" ry="57"/>
+    <ellipse cx="1149" cy="102" rx="27" ry="57"/>
+  </g>
+  <g font-family="Hiragino Sans,Yu Gothic,sans-serif" font-weight="600" text-anchor="middle" fill="#152e56" font-size="33">
+    <text x="123" y="113">グロッケン</text>
+    <text x="433" y="113">グロッケン</text>
+    <text x="774" y="113">木琴</text>
+    <text x="246" y="282">木琴</text>
+    <text x="616" y="282">木琴</text>
+    <g font-size="24">
+      <text x="947" y="254">シンバル</text>
+      <text x="1035" y="151" font-size="29">スネア</text>
+      <text x="1117" y="246">シンバル</text>
+      <text transform="translate(1141 102) rotate(90)">チャイム</text>
+    </g>
+    <rect x="287" y="379" width="337" height="86" rx="10" fill="#253678"/>
+    <text x="455" y="435" fill="white" font-size="36">観客</text>
+  </g>
+</svg>

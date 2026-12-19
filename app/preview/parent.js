@@ -330,6 +330,7 @@
       }
       if (!cues.length && !duties.length) summary.append(el('p','担当の登録はありません。'));
       panel.append(summary);
+      if (state.cardSession==='WINTER-SHOW') panel.append(window.WinterSample.stageMap());
     }
     const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${event[key]}`)); }); panel.append(info);
     const dayCard = el('section', undefined, 'card');

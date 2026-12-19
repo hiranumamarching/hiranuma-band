@@ -1494,7 +1494,10 @@
       basic.hidden = view !== 'day' || Boolean(current) || reordering;
       times.hidden = basic.hidden;
       actions.hidden = view === 'layout';
-      if (view === 'layout') body.append(layoutEditor(session));
+      if (view === 'layout') {
+        if (window.WinterSample && sessionId==='WINTER-SHOW') body.append(window.WinterSample.stageMap());
+        body.append(layoutEditor(session));
+      }
       else if (current) {
         const back = button(view === 'day' ? '‹ 流れに戻る' : '‹ 曲・MCに戻る', () => select(null));
         actions.append(back);
