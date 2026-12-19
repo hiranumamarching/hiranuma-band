@@ -1243,7 +1243,7 @@
     const input = source.querySelector('textarea');
     const file = el('input'); file.type='file'; file.accept='.json,application/json'; file.setAttribute('aria-label','JSONファイルを選択');
     file.addEventListener('change', async () => { const n=++generation; readingFile=true;prepared=null;review.replaceChildren();try { const f=file.files[0];if(!f)return;if(f.size>200000)throw new Error('ファイルは200KB以内にしてください。');const t=await f.text();if(n===generation&&dialog.open)input.value=t; }catch(e){notice.textContent=e.message;} finally {readingFile=false;} });
-    dialog.append(el('h2','曲・MCをまとめて取り込む'),el('p','端末内だけで処理します。既存項目を残して末尾へ追加します。追加後は通常の「保存」が必要です。'),source,file,notice);
+    dialog.append(el('h2','曲・MCをまとめて取り込む'),el('p','端末内だけで処理します。既存項目を残して末尾へ追加します。追加後に下書きを保存してください。'),source,file,notice);
     // Use the normal textarea field; no clipboard permission or external request is needed.
     const inspect = button('内容を確認', async () => {
       const n=++generation; prepared=null;review.replaceChildren();notice.textContent='';
@@ -1277,7 +1277,7 @@
           try { if(hasChanges()||alreadyImported(prefix)){notice.textContent='画面の変更を先に保存し、追加済み項目を確認してください。';return;} } catch(e) {notice.textContent=e.message;return;}
           let order=Math.max(0,...data.timelineItems.filter(r=>r['予定ID']===session['予定ID']&&r.scope==='ステージ進行').map(r=>Number(r['並び順'])||0));
           const added=items.map((v,i)=>({'項目ID':prefix+i,'予定ID':session['予定ID'],'日区分':'当日','時刻':'','並び順':++order,scope:'ステージ進行','種別':v.kind,'内容':v.text,stageJSON:JSON.stringify({speakers:[...new Set(v.ids.filter(id=>id&&id!=='__none'))]}),'場所ID':'','担当':'','担当自由入力':'','持ち物':'','注意点':'','有効':true}));
-          committed=true;data.timelineItems.push(...added);added.forEach(r=>mark('timelineItems',r['項目ID']));dialog.close();onAdded(added);message(`${added.length}件を追加しました。まだ未保存です。「保存内容を確認」を押してください。`);
+          committed=true;data.timelineItems.push(...added);added.forEach(r=>mark('timelineItems',r['項目ID']));dialog.close();onAdded(added);message(`${added.length}件を追加しました。画面上部の「下書きを保存」で保存してください。`);
         },undefined,'primary'));
       } catch(e) { notice.textContent=e instanceof SyntaxError?'JSONを読み取れません。原稿全体をコピーしてください。':e.message; }
     });
@@ -1509,7 +1509,7 @@
       try { BandShared.layoutModel.setInstrument(layout,person.id,member['基本担当楽器'] || ''); BandShared.layoutModel.setMode(layout,'combined'); update(); redraw(); } catch(error) { message(error.message,true); }
     }, '一体で配置するメンバー'));
     const settings = el('details', undefined, 'layout-settings'); settings.append(el('summary', '人・楽器の追加と設定'), controls, members, combinedMembers, instruments);
-    wrap.append(drawing, editLarge, settings, metadata, create); redraw(); return wrap;
+    wrap.append(editLarge, drawing, settings, metadata, create); redraw(); return wrap;
   }
   function timelineEditor(item, redraw, refreshOverview = () => {}) {
     const row = el('article', undefined, 'timeline-item'); const set = (key, value, refresh = false) => { item[key] = value; mark('timelineItems', timelineKey(item)); if (refresh) redraw(); else refreshOverview(); };
@@ -1526,7 +1526,7 @@
     if (isDay) row.append(field('時刻（未定なら空欄）', item['時刻'], value => set('時刻', value), 'time'));
     row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの内容':'内容', item['内容'], value=>set('内容',value),'textarea'));
     const place = field('場所（空欄は未定）', BandShared.timelinePlace(item, data.masters.places), value => {
-      stage.placeText = value; set('stageJSON', JSON.stringify(stage));
+      stage.placeText = value; item['場所自由入力'] = value; set('stageJSON', JSON.stringify(stage));
     });
     place.querySelector('input').maxLength = 200;
     place.querySelector('input').placeholder = '会場名・会場内の具体的な位置';
@@ -1534,18 +1534,19 @@
     const suggestions = el('details'); suggestions.append(el('summary', '場所の候補から入力'));
     suggestions.append(picker('入力補助', placeOptions(item['場所ID']), '', value => {
       stage.placeText = data.masters.places.find(p => p['場所ID'] === value)?.['名称'] || '';
+      item['場所自由入力'] = stage.placeText;
       set('stageJSON', JSON.stringify(stage), true);
     }, '未定'));
     (isDay ? row : advanced).append(suggestions);
-    const people = el('details'); people.append(el('summary', '担当・持ち物・注意点'));
+    const people = el('details'); people.append(el('summary', '個人カード・持ち物・注意点'));
     const choices = [...active('guardians').map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...sortedMembers().map(person => [person['子どもID'], `子ども：${person['氏名']}`])];
     const selected = teacherIds(item['担当']); const buttons = el('div', undefined, 'pills'); buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', '進行項目の担当');
     buttons.append(guardianSelect('進行項目の担当を追加', choices.filter(([id]) => !selected.includes(id)), '', id => { if(id) set('担当', [...selected, id].join(','), true); }));
     selected.forEach(id => buttons.append(button(`${choices.find(([key])=>key===id)?.[1] || '旧担当'}を外す`, () => set('担当', selected.filter(key=>key!==id).join(','), true))));
-    people.append(buttons, el('p', '名簿から選んだ担当の個人カードに表示します。自由入力の名前は個人カードに自動で結び付きません。', 'muted')); row.append(people);
+    people.append(buttons, el('p', '名簿から選んだ担当の個人カードに表示します。自由入力の名前は個人カードに自動で結び付きません。', 'muted'));
     if (item.scope === 'ステージ進行') row.append(stageEditor(item, stage, redraw, refreshOverview));
     people.append(field('担当の自由入力（保護者名など）', item['担当自由入力'], value => set('担当自由入力', value)), field('持ち物', item['持ち物'], value => set('持ち物', value)), field('注意点', item['注意点'], value => set('注意点', value), 'textarea'));
-    row.append(advanced,remove);
+    row.append(people,advanced,remove);
     for (const section of [advanced, people, suggestions]) {
       const key = item['項目ID'] + '-' + section.firstChild.textContent;
       section.open = stageDetailsOpen.get(key) || false;
@@ -1564,7 +1565,7 @@
     const save=(redrawNow=false)=>{item.stageJSON=JSON.stringify(stage);mark('timelineItems',timelineKey(item));if(redrawNow)redraw();else refreshOverview();};const choices=stageChoices();
     function multi(label,key){const details=el('details');details.append(el('summary',`${label}：${stage[key].map(id=>choices.find(([p])=>p===id)?.[1] || '参照先を確認').join('・') || '未指定'}`));details.append(guardianSelect(label+'を追加',choices.filter(([id])=>!stage[key].includes(id)),'',id=>{if(id){stage[key].push(id);save(true);}}));stage[key].forEach(id=>details.append(button(`${choices.find(([p])=>p===id)?.[1] || '旧担当'}を外す`,()=>{stage[key]=stage[key].filter(p=>p!==id);save(true);})));return details;}
 
-    const speakers=multi('話す担当（複数可）','speakers');if(item['種別']==='MC')box.append(speakers);box.append(multi('次の準備担当（複数可）','prepare'));
+    const speakers=multi('話す担当','speakers');if(item['種別']==='MC')box.append(speakers);box.append(multi('次の準備担当','prepare'));
     const mics=el('div',undefined,'microphone-editor');
     stage.microphones.forEach((mic,index)=>{const detail=el('details');detail.append(el('summary',`${index+1}. ${mic.label || '呼び名未指定'}：${choices.find(([id])=>id===mic.from)?.[1] || '渡す人未指定'} → ${choices.find(([id])=>id===mic.to)?.[1] || '受け取る人未指定'}`));detail.append(field('マイクの呼び名（任意）',mic.label,v=>{mic.label=v;save();}),guardianSelect('渡す人',choices,mic.from,v=>{mic.from=v;save(true);}),guardianSelect('受け取る人',choices,mic.to,v=>{mic.to=v;save(true);}),button('この受け渡しを削除',()=>{stage.microphones.splice(index,1);save(true);},undefined,'danger'));mics.append(detail);});
     mics.append(button('マイク受け渡しを追加',()=>{stage.microphones.push({label:'',from:'',to:''});save(true);}));if(item['種別']==='MC'){const handoff=el('details');handoff.append(el('summary','マイクの受け渡し（'+stage.microphones.length+'件）'),mics);box.append(handoff);}else{const optional=el('details');optional.append(el('summary','話す担当・マイク（必要な場合）'),speakers,mics);box.append(optional);}
