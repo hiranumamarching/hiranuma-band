@@ -1556,6 +1556,17 @@
           const songs=timeline.filter(t=>t['有効']!==false && t.scope==='ステージ進行' && t['種別']==='曲');
           body.append(window.WinterSample.songBoard(songs.map(stageDisplay),data.layouts,'',{
             members: sortedMembers(),
+            applyBase(changes,base) {
+              if (busy) return false;
+              for (const {layout,items} of changes) {
+                layout.items=items;
+                dirty.layouts.add(layout.id);
+              }
+              data.pendingWinterBase=base;
+              $('operation-result').hidden=true;
+              updateSaveState();
+              return true;
+            },
             update(item,layout,pairs) {
               if (busy) return;
               const row=songs.find(t=>t['項目ID']===item.id);
@@ -1922,7 +1933,10 @@
       if (!dirty[collection].size) continue;
       const source = collection === 'teachers' ? data.masters.teachers : collection === 'guideItems' ? (data.references?.guide?.items || []) : collection === 'annualEvents' ? (data.references?.annualEvents || []) : data[collection];
       const records = transform(source.filter(r => dirty[collection].has(key(r))));
-      if (records.length) await api.request(action, { records });
+      if (records.length && collection==='layouts' && data.pendingWinterBase) {
+        await api.request(action,{records,winterBase:data.pendingWinterBase});
+        delete data.pendingWinterBase;
+      } else if (records.length) await api.request(action, { records });
       if (collection === 'sessions') records.forEach(row => { newSessionIds.delete(row['予定ID']); savedSessions.set(row['予定ID'], { ...row }); });
       if (collection === 'timelineItems') records.forEach(row => savedTimelinePlaces.set(row['項目ID'], row['場所ID'] || ''));
       dirty[collection].clear();

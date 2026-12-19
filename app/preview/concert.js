@@ -128,11 +128,53 @@
     return section;
   }
   // The winter show uses one stage. Layout pairs hold only the cast for each song.
-  const stations = [
+  const defaults = [
     ['ビブラフォン',1,1],['トライアングル',3,1],['ドラム2',7,1],
     ['グロッケン1',1,2],['グロッケン2',3,2],['木琴3',5,2],['ドラム1',7,2],
     ['木琴1',2,3],['木琴2',4,3]
   ];
+  let stations=defaults;
+  function loadBase(saved) {
+    if (!saved) {stations=defaults;return;}
+    const rows=JSON.parse(saved);
+    if (!Array.isArray(rows) || !rows.length || rows.length>24 ||
+      !rows.every((r,i)=>Array.isArray(r) && r.length===3 &&
+        typeof r[0]==='string' && r[0].trim() && r[0].length<=40 &&
+        Number.isInteger(r[1]) && r[1]>=1 && r[1]<=7 &&
+        Number.isInteger(r[2]) && r[2]>=1 && r[2]<=6 &&
+        !rows.slice(0,i).some(o=>o[0]===r[0] || (o[2]===r[2] && Math.abs(o[1]-r[1])<2))))
+      throw Error('基本配置を読み込めません。');
+    stations=rows;
+  }
+  function position(x,y) { return {x:x*12.5,y:(y-1)*14+7}; }
+  function applyBase(draft,layouts,editor) {
+    const source=layouts.filter(l=>l.sessionId===id && l.active!==false);
+    if (!source.length) return false;
+    const mapping=new Map(draft.filter(s=>s.original).map(s=>[s.original,s]));
+    const previous=new Set(stations.map(([name])=>name));
+    const next=draft.map(s=>[s.name,s.x,s.y]);
+    const changes=source.map(layout=>{
+      const items=layout.items.map(i=>({...i}));
+      const removed=new Set();
+      for (const instrument of items) {
+        if (instrument.kind!=='instrument' || !previous.has(instrument.label)) continue;
+        const player=BandShared.layoutModel.pairedPerson(layout,instrument);
+        const slot=mapping.get(instrument.label);
+        if (!slot) {
+          removed.add(instrument.id);
+          if (player) removed.add(player.id);
+          continue;
+        }
+        const pos=position(slot.x,slot.y);
+        if (player) Object.assign(items.find(i=>i.id===player.id),pos);
+        Object.assign(instrument,{label:slot.name,x:pos.x,y:pos.y+13});
+      }
+      return {layout,items:items.filter(i=>!removed.has(i.id))};
+    });
+    if (!editor.applyBase(changes,next)) return false;
+    stations=next;
+    return true;
+  }
   const selected = new Map();
   function node(tag,css,text) {
     const el=document.createElement(tag);
@@ -155,6 +197,7 @@
     const positions=[];
     const grid=node('div','winter-grid');
     grid.setAttribute('aria-label','楽器配置・下が客席');
+    grid.style.gridTemplateRows='repeat('+Math.max(3,...stations.map(s=>s[2]))+',minmax(88px,auto))';
     for (const [label,x,y] of stations) {
       const player=assignments.get(label);
       const self=!!personId && player?.memberId===personId;
@@ -205,10 +248,26 @@
     picker.onchange=()=>{index=picker.selectedIndex;draw();};
     controls.append(prev,picker,next);
     const display=node('div');
+    if (editor) {
+      const open=node('button','base-open','基本配置を編集（全曲共通）');
+      open.type='button';
+      const result=node('p','muted');
+      result.setAttribute('role','status');
+      open.onclick=()=>window.editWinterStage({
+        stations,layouts:layouts.filter(l=>l.sessionId===id && l.active!==false),
+        apply(draft) {
+          if (!applyBase(draft,layouts,editor)) return false;
+          result.textContent='全曲に適用しました。上の「下書きを保存」で保存してください。';
+          draw();
+          return true;
+        }
+      });
+      section.append(open,result);
+    }
     section.append(node('h2','','曲ごとの立ち位置'),controls,display);
     const foot=node('details','family-notes');
     foot.append(node('summary','','元の楽器配置と見比べる'),stageMap());
-    section.append(node('small','muted','下が客席です。楽器番号、右側のドラム枠、奥のビブラフォンとトライアングルは仮設定です。'),foot);
+    section.append(node('small','muted','下が客席です。楽器の位置は全曲共通で、担当は曲ごとに変わります。'),foot);
     function draw() {
       const item=list[index];
       selected.set(key,item.id);
@@ -250,7 +309,7 @@
           const pairs=[];
           for (const [instrument,p] of assigned) {
             const station=stations.find(([k])=>k===instrument);
-            const x=station?station[1]*12.5:p.x, y=station?station[2]*28-16:p.y;
+            const {x,y}=station?position(station[1],station[2]):p;
             const code='W'+pairs.length;
             pairs.push({id:code,kind:'person',label:p.label,memberId:p.memberId||'',x,y},
               {id:'PAIR-'+code,kind:'instrument',label:instrument,memberId:'',x,y:Math.min(90,y+13)});
@@ -266,7 +325,7 @@
     }
     draw();return section;
   }
-  window.WinterSample={songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
+  window.WinterSample={loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const banner=document.createElement('div');
     banner.className='card';

@@ -1620,7 +1620,13 @@ if(action==='admin_import_references' && role==='a'){
     ['', '本番', '日程', '場所'],['12月','架空の演奏会','下旬','架空ホール']
   ]});
 }
-const result=h.post({...payload,...auth,action});if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
+const request={...payload,...auth,action};
+const saveBase=window.WinterSample && role==='a' && action==='admin_save_layouts' && payload.winterBase;
+delete request.winterBase;
+const result=h.post(request);if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
+if(saveBase) h.properties.set('WINTER_STAGE',JSON.stringify(saveBase));
+if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card'].includes(action))
+  window.WinterSample.loadBase(h.properties.get('WINTER_STAGE'));
 if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
 if(result.data.invites)result.data.invites={households:[],teachers:[]};return result.data;
 }};}};

@@ -16,3 +16,23 @@
 .winter-editor {max-width:min(92vw,410px);width:100%;border:0;border-radius:16px;padding:20px}
 .winter-editor::backdrop {background:#10193478}
 .winter-editor button {margin:4px}
+
+.winter-switch .base-open {display:block;width:100%;border-radius:10px;margin:4px 0 12px;color:var(--navy);font-weight:700}
+.base-dialog {box-sizing:border-box;width:min(100vw - 12px,540px);max-width:100%;max-height:96dvh;overflow:auto;overscroll-behavior:contain;border:0;padding:12px 12px 0;border-radius:16px;color:var(--ink);background:#fff}
+.base-dialog::backdrop {background:#10193488}
+.base-dialog h2,.base-dialog p,.base-dialog label {margin:0}
+.base-dialog h2 {font-size:1.1rem}
+.base-dialog p {font-size:.83rem;line-height:1.4;padding:4px 0}
+.base-row,.base-tools,.base-arrows {display:flex;align-items:center;gap:8px;justify-content:space-between}
+.base-dialog button {min-height:44px;padding:6px 10px;width:auto;min-width:0;border-radius:10px;font-size:.89rem}
+.base-grid {margin-top:6px;grid-template-rows:repeat(var(--base-rows,4),clamp(44px,7.2dvh,68px));background:repeating-linear-gradient(0deg,#f1f4fa 0 calc((100% + 5px)/var(--base-rows,4) - 5px),white calc((100% + 5px)/var(--base-rows,4) - 5px) calc((100% + 5px)/var(--base-rows,4)));border-radius:8px;gap:5px 3px}
+.base-dialog .base-grid button {min-height:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden;background:#e0ebfa;font-weight:600;font-size:clamp(11px,3.2vw,15px);padding:1px}
+.base-dialog .base-grid button[aria-pressed=true],.base-dialog .base-grid button.moving {background:var(--navy);color:white}
+.base-grid .moving {position:relative;z-index:2;box-shadow:0 6px 20px #0b16394d;pointer-events:auto}
+.base-tools {align-items:end;margin:5px 0 8px}
+.base-tools label {flex:1;min-width:0;font-size:.83rem}
+.base-tools input {font-size:16px}
+.base-arrows button {flex:1;font-size:1.2rem}
+.base-dialog .base-notice {color:#79420a;min-height:1.9rem}
+.base-actions {position:sticky;bottom:0;z-index:3;padding:8px 0 max(8px,env(safe-area-inset-bottom));background:white;border-top:1px solid var(--line)}
+.base-actions button.primary {flex:1}
