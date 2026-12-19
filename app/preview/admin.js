@@ -1526,7 +1526,7 @@
     if (isDay) row.append(field('時刻（未定なら空欄）', item['時刻'], value => set('時刻', value), 'time'));
     row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの内容':'内容', item['内容'], value=>set('内容',value),'textarea'));
     const place = field('場所（空欄は未定）', BandShared.timelinePlace(item, data.masters.places), value => {
-      stage.placeText = value; item['場所自由入力'] = value; set('stageJSON', JSON.stringify(stage));
+      stage.placeText = value; set('stageJSON', JSON.stringify(stage));
     });
     place.querySelector('input').maxLength = 200;
     place.querySelector('input').placeholder = '会場名・会場内の具体的な位置';
@@ -1534,7 +1534,6 @@
     const suggestions = el('details'); suggestions.append(el('summary', '場所の候補から入力'));
     suggestions.append(picker('入力補助', placeOptions(item['場所ID']), '', value => {
       stage.placeText = data.masters.places.find(p => p['場所ID'] === value)?.['名称'] || '';
-      item['場所自由入力'] = stage.placeText;
       set('stageJSON', JSON.stringify(stage), true);
     }, '未定'));
     (isDay ? row : advanced).append(suggestions);
