@@ -90,26 +90,114 @@
     dialog.append(el('h2', '削除しますか？'), el('p', `「${name || 'この項目'}」を現在の名簿から外します。保存前なら再読み込みで戻せます。`));
     const cancel = button('キャンセル', () => backdrop.remove()); const remove = button('削除', () => { backdrop.remove(); callback(); }, undefined, 'danger'); dialog.append(el('div', undefined, 'row')); dialog.lastChild.append(cancel, remove); backdrop.append(dialog); backdrop.addEventListener('click', event => { if (event.target === backdrop) backdrop.remove(); }); document.body.append(backdrop); cancel.focus();
   }
-  function mark(collection, key) { dirty[collection].add(key); updateSaveState(); }
-  function markRoster() { rosterDirty = true; updateSaveState(); }
+  function mark(collection, key) { $('operation-result').hidden = true; dirty[collection].add(key); updateSaveState(); }
+  function markRoster() { $('operation-result').hidden = true; rosterDirty = true; updateSaveState(); }
+  const monthName = () => monthId.replace('-', '年') + '月';
+  const sessionLabel = s => dayLabel(s['日付']) + ' ' + (s['種別'] === '本番' ? eventTitle(s) : s['種別']);
+  const sharedNow = s => Boolean(data.shared?.sessions.some(row => row['予定ID'] === s['予定ID']));
+  const unpublished = () => sessions().filter(s => !newSessionIds.has(s['予定ID']) && !sharedNow(s));
+  function scheduleChanged(s) {
+    const id = s['予定ID'];
+    return dirty.sessions.has(id) || dirty.selfPractice.has(id) || dirty.events.has(id)
+      || [...dirty.dutyAssignments].some(key => key.startsWith(id + '|'))
+      || data.layouts.some(r => r.sessionId === id && dirty.layouts.has(r.id))
+      || data.timelineItems.some(r => r['予定ID'] === id && dirty.timelineItems.has(timelineKey(r)));
+  }
+  function stateBadge(s) {
+    const badge = el('span');
+    badge.dataset.scheduleState = s['予定ID'];
+    setBadge(badge,s);
+    return badge;
+  }
+  function setBadge(badge,s) {
+    const pending = scheduleChanged(s), live = sharedNow(s);
+    badge.className = 'schedule-state ' + (pending ? 'pending' : live ? 'live' : 'draft');
+    badge.textContent = pending ? '未保存' : !data.shared ? '公開状況不明' : live ? '公開中' : '下書き';
+  }
+  function showResult(text) {
+    const result = $('operation-result');
+    result.textContent = text;
+    result.hidden = false;
+    $('workspace').scrollIntoView({block:'start'});
+  }
+  function askAction(title, lines, targets, action, danger = false) {
+    return new Promise(resolve => {
+      const dialog = el('dialog',undefined,'session-add-dialog action-review');
+      dialog.setAttribute('aria-label',title);
+      dialog.append(el('h2',title));
+      lines.forEach(line => dialog.append(el('p',line)));
+      if (targets.length) {
+        const list = el('ul');
+        targets.forEach(text => list.append(el('li',text)));
+        dialog.append(list);
+      }
+      dialog.append(el('p','プレビュー専用です。このブラウザー内だけに反映されます。','muted'));
+      const actions = el('div',undefined,'review-buttons');
+      const cancel = button('キャンセル', () => dialog.close());
+      actions.append(cancel,button(action,() => dialog.close('ok'),undefined,danger ? 'danger' : 'primary'));
+      dialog.append(actions);
+      dialog.addEventListener('close', () => { dialog.remove(); resolve(dialog.returnValue === 'ok'); }, {once:true});
+      document.body.append(dialog); dialog.showModal(); cancel.focus();
+    });
+  }
+  async function requestSave() {
+    if (busy || !hasChanges()) return;
+    if (hasPendingFamily()) { message('名簿で入力中の家庭を追加するか、キャンセルしてください。',true); return; }
+    const affected = sessions().filter(scheduleChanged);
+    const live = affected.filter(sharedNow);
+    const lines = ['全タブの変更をまとめて保存します。'];
+    if (affected.length) {
+      if (!data.shared) lines.push('現在の公開状況は不明です。公開中の予定は共有日程から外れます。');
+      else if (live.length) lines.push('公開中の' + live.length + '件は共有日程から一時的に外れます。再表示には月の公開が必要です。');
+      else lines.push('下記の予定は下書きになります。共有日程にはまだ表示されません。');
+      lines.push('出欠の回答画面には、下書きの予定も表示されます。');
+    }
+    const targets = affected.map(s => sessionLabel(s) + (sharedNow(s) ? '　公開中 → 下書き' : '　→ 下書き'));
+    if (rosterDirty || dirty.teachers.size || dirty.instruments.size) targets.push('名簿・楽器の変更');
+    if (monthDirty) targets.push('月の設定');
+    if (dirty.guideItems.size || dirty.annualEvents.size) targets.push('ガイド・本番候補');
+    if (dirty.teacherAvailability.size) targets.push('先生の可否');
+    if (!await askAction('保存内容の確認',lines,targets,affected.length ? '下書きに保存' : '変更を保存')) return;
+    await run(async () => {
+      await saveChanges();
+      const left = unpublished().length;
+      showResult('保存しました。' + (left ? monthName() + 'の下書きは' + left + '件です。「公開」で対象を確認できます。' : ''));
+    }, '');
+  }
   function updateSaveState() {
-    $('save-state').textContent = hasChanges() ? '未保存の変更あり' : data && sessions().some(s => s['確定状態'] !== '公開') ? '下書き保存済み・未公開の予定あり' : '保存済み';
-    $('save').disabled = busy || !hasChanges();
-    $('go-publish').hidden = tab === 'publish' || hasChanges() || !data || !sessions().some(s => s['確定状態'] !== '公開');
+    if (!data) return;
+    const changed = hasChanges(), drafts = unpublished().length;
+    const count = sessions().filter(s => !newSessionIds.has(s['予定ID'])).length;
+    const live = count - drafts;
+    $('month-title').textContent = monthName();
+    $('save-state').textContent = (changed ? '未保存の変更あり\n' : '') + (!data.shared ? '公開状況を再確認' :
+      count ? '公開中 ' + live + '件 ／ 下書き ' + drafts + '件' : '保存済みの予定なし');
+    $('workspace').classList.toggle('save-needed', changed);
+    $('workspace').classList.toggle('event-view',tab === 'event');
+
+    $('save').textContent = sessions().some(scheduleChanged) ? '下書きを保存' : '変更を保存';
+    $('save').disabled = busy || !changed;
+    $('save').hidden = !changed;
+    $('go-publish').hidden = tab === 'publish' || changed || !data.shared || !drafts;
+    document.querySelectorAll('[data-schedule-state]').forEach(badge => {
+      const s = data.sessions.find(row => row['予定ID'] === badge.dataset.scheduleState);
+      if (s) setBadge(badge,s);
+    });
     document.querySelectorAll('[data-event-save]').forEach(node => { node.disabled = busy || !hasChanges(); });
     document.querySelectorAll('[data-event-save-state]').forEach(node => { node.textContent = busy ? '保存中…' : hasChanges() ? '未保存の変更あり' : '保存済み'; });
-    const publish = $('publish-month'); if (publish) publish.disabled = busy || hasChanges() || !data.shared || !sessions().length || missing().length > 0;
+    const publish = $('publish-month'); if (publish) publish.disabled = busy || hasChanges() || !data.shared || !drafts || missing().length > 0;
   }
   async function run(task, success) {
     if (busy) return;
     busy = true; $('workspace').disabled = true; $('connect').disabled = true;
-    message('処理中です…'); if (data) updateSaveState();
-    try { await task(); if (success) message(success); }
+    $('operation-result').hidden = true; message('処理中です…'); if (data) updateSaveState();
+    try { await task(); if (success !== undefined) message(success); }
     catch (error) {
       if (error.code === 'unauthorized' || error.code === 'forbidden') { data = undefined; $('panel').replaceChildren(); $('workspace').hidden = true; api.forget(); }
       if (data) data.shared = null; // 書き込み応答が不明な場合、古い公開スナップショットを表示しない。
       if (!data && api.hasToken) { $('connection').hidden = false; $('api-url').value = api.endpoint; }
       if (data && tab === 'publish') render();
+      $('message').scrollIntoView({block:'nearest'});
       message(error.message || '接続に失敗しました。再読み込みして確認してください。', true);
     } finally { busy = false; $('workspace').disabled = false; $('connect').disabled = false; if (data) updateSaveState(); }
   }
@@ -126,7 +214,7 @@
   }
   function render() {
     $('workspace').classList.toggle('agenda-view', tab === 'plan' && !selectedPlan);
-    $('month-title').textContent = `${monthId.replace('-', '年')}月 · ${currentMonth()?.['状態'] || '未作成'}`;
+    $('operation-result').hidden = true;
     $('tabs').replaceChildren(...tabs.map(([id, label]) => {
       const b = button(label, () => { selectedPlan = null; tab = id; render(); }, tab === id); b.setAttribute('aria-controls', 'panel'); return b;
     }));
@@ -139,7 +227,7 @@
   }
   function switchMonth(next) {
     if (next === monthId) return false;
-    if (hasChanges()) { message('月を切り替える前に「下書きを保存」を押してください。破棄する場合は再読み込みしてください。', true); return false; }
+    if (hasChanges()) { message('月を切り替える前に変更を保存してください。破棄する場合は再読み込みしてください。', true); return false; }
     selectedPlan = null; planFilter = 'すべて'; pastOpen = false; monthId = next; deadlineDraft = undefined; render(); return true;
   }
   function renderMonth() {
@@ -238,15 +326,24 @@
   }
   function sessionRemoveButton(s) {
     const fresh = newSessionIds.has(s['予定ID']);
-    return button(fresh ? '追加を取り消す' : '削除', () => {
+    return button(fresh ? '追加を取り消す' : 'この日程を削除', async () => {
       const fresh = newSessionIds.has(s['予定ID']);
       if (busy || !data.sessions.some(row => row['予定ID'] === s['予定ID'])) return;
       const saved = savedSessions.get(s['予定ID']), original = saved && saved['日付'] !== s['日付'] ? `（保存済みの日付：${saved['日付']}）` : '';
       const target = `${s['日付']}・${s['種別']} ${s['開始'] || ''}${s['終了'] ? `–${s['終了']}` : ''}${original}`;
-      const question = fresh ? `${target}の追加を取り消しますか？この日程の未保存入力だけを破棄します。他の変更は残ります。` : `${target}を削除しますか？この日程と関連する未保存入力を削除し、保存済みの日程は共有画面からもすぐに消えます。履歴は残ります。他の未保存の変更は残ります。`;
-      if (!confirm(question)) return;
-      if (fresh) { discardSessionDraft(s['予定ID']); render(); message('この日程の追加を取り消しました。他の変更は残っています。'); return; }
-      return run(async () => { await api.request('admin_delete_session', { sessionId: s['予定ID'] }); discardSessionDraft(s['予定ID']); render(); }, `${s['日付']}を削除して保存しました。他の未保存の変更は残っています。`);
+      const lines = fresh ? ['この日程の未保存の入力だけを破棄します。'] :
+        ['確認後すぐに予定と回答対象から外れます。保存や再公開は不要です。',
+          sharedNow(s) ? '公開中の共有日程からもすぐに消えます。' : 'この操作は画面から元に戻せません。',
+          'この日程に関する未保存の変更も破棄します。'];
+      lines.push('ほかの日程の変更は残ります。');
+      if (!await askAction(fresh ? '追加を取り消しますか？' : 'この日程を削除しますか？', lines,
+        [target + (s['種別'] === '本番' ? ' ' + eventTitle(s) : '')], fresh ? '追加を取り消す' : '今すぐ削除',true)) return;
+      const finish = () => {
+        discardSessionDraft(s['予定ID']); render();
+        showResult(target + (fresh ? ' の追加を取り消しました。' : ' を削除しました。再公開は不要です。'));
+      };
+      if (fresh) { message(''); finish(); return; }
+      return run(async () => { await api.request('admin_delete_session', { sessionId: s['予定ID'] }); finish(); }, '');
     }, undefined, 'danger');
   }
   function localDateKey() {
@@ -363,8 +460,7 @@
     const head = el('span',undefined,'agenda-head');
     head.append(el('strong',dayLabel(s['日付'])), el('span',type,'agenda-kind'));
     if (s['日付'] === todayKey) head.append(el('span','今日','agenda-today'));
-    if (dirty.sessions.has(id) || dirty.selfPractice.has(id) || [...dirty.dutyAssignments].some(key => key.startsWith(id + '|'))) head.append(el('span','未保存','agenda-alert'));
-    else if (s['確定状態'] !== '公開') head.append(el('span','下書き','muted'));
+    head.append(stateBadge(s));
     head.append(el('span','›','agenda-arrow')); row.append(head);
     if (event) row.append(el('strong',eventTitle(s)));
     if (!open.length) { row.append(el('span',event ? '中止' : '休み')); return row; }
@@ -517,7 +613,7 @@
   function sessionCard(s) {
     const card = el('article', undefined, 'card'); card.id = s['予定ID'];
     const set = (key, value, redraw = false) => { s[key] = value; mark('sessions', s['予定ID']); if (redraw) card.replaceWith(sessionCard(s)); };
-    const head = el('div', undefined, 'row'); head.append(el('h2', s['種別'] === '本番' ? eventTitle(s) : s['日付'], s['種別'] === '本番' ? 'event-title' : ''), el('span', dirty.sessions.has(s['予定ID']) ? '編集中' : s['確定状態'], 'badge'));
+    const head = el('div', undefined, 'row'); head.append(el('h2', s['種別'] === '本番' ? eventTitle(s) : s['日付'], s['種別'] === '本番' ? 'event-title' : ''), stateBadge(s));
     card.append(head);
     card.append(field('日付', s['日付'], v => set('日付', v), 'date'));
     if (s['種別'] === '本番') card.append(button('本番日の流れを編集', () => openEventSchedule(s), undefined, 'primary'), el('p', '集合・解散は「当日の流れ」と共通です。本番名や細かな予定はそこで編集できます。', 'muted'));
@@ -977,7 +1073,7 @@
           try { if(hasChanges()||alreadyImported(prefix)){notice.textContent='画面の変更を先に保存し、追加済み項目を確認してください。';return;} } catch(e) {notice.textContent=e.message;return;}
           let order=Math.max(0,...data.timelineItems.filter(r=>r['予定ID']===session['予定ID']&&r.scope==='ステージ進行').map(r=>Number(r['並び順'])||0));
           const added=items.map((v,i)=>({'項目ID':prefix+i,'予定ID':session['予定ID'],'日区分':'当日','時刻':'','並び順':++order,scope:'ステージ進行','種別':v.kind,'内容':v.text,stageJSON:JSON.stringify({speakers:[...new Set(v.ids.filter(id=>id&&id!=='__none'))]}),'場所ID':'','担当':'','担当自由入力':'','持ち物':'','注意点':'','有効':true}));
-          committed=true;data.timelineItems.push(...added);added.forEach(r=>mark('timelineItems',r['項目ID']));dialog.close();onAdded(added);message(`${added.length}件を追加しました。まだ未保存です。「保存」を押してください。`);
+          committed=true;data.timelineItems.push(...added);added.forEach(r=>mark('timelineItems',r['項目ID']));dialog.close();onAdded(added);message(`${added.length}件を追加しました。まだ未保存です。「保存内容を確認」を押してください。`);
         },undefined,'primary'));
       } catch(e) { notice.textContent=e instanceof SyntaxError?'JSONを読み取れません。原稿全体をコピーしてください。':e.message; }
     });
@@ -1027,7 +1123,7 @@
     };
     const draw=()=>{
       tabsBox.replaceChildren(pills([['day','当日の流れ'],['stage','曲・MC'],['layout','配置図']],view,id=>{document.activeElement?.blur();view=id;eventViews.set(sessionId,id);selectedId=selectedTimelineItems.get(sessionId+'-'+id)||'';draw();},'本番画面の切替'));
-      const save = button('保存', ()=>$('save').click()); save.dataset.eventSave = '';
+      const save = button('保存内容を確認', requestSave); save.dataset.eventSave = '';
       const state = el('span', undefined, 'event-save-state'); state.dataset.eventSaveState = ''; state.setAttribute('role','status');
       actions.replaceChildren(button('＋追加', chooseAddition, undefined, 'primary'), save, state);
       if(view==='stage')actions.append(button('曲・MCをまとめて取り込む',()=>openStageImport(session,added=>{timeline.push(...added);selectedId=added[0]?.['項目ID']||selectedId;draw();})));
@@ -1059,7 +1155,7 @@
     let selected = selectedLayoutItems.get(layout.id) || '';
     const update = () => mark('layouts', layout.id);
     const metadata = el('details', undefined, 'layout-settings'); metadata.append(el('summary', '図名・備考'), field('図名', layout.name, value => { layout.name = value; update(); }), field('備考', layout.notes, value => { layout.notes = value; update(); }, 'textarea'));
-    const openLarge = id => BandLayoutEditor.open({ layout, selectedId: id, onChange: update, isDirty: () => dirty.layouts.has(layout.id), save: async () => { if (dirty.sessions.has(layout.sessionId)) throw new Error('本番の予定も未保存です。閉じて本番画面の「保存」を押すと、配置も一緒に保存できます。'); await api.request('admin_save_layouts', { records: [layout] }); dirty.layouts.delete(layout.id); const fresh = await api.request('admin_bootstrap'); data.shared = fresh.shared; data.months = fresh.months; data.sessions.forEach(row => { const saved = fresh.sessions.find(s => s['予定ID'] === row['予定ID']); if (saved) row['確定状態'] = saved['確定状態']; }); updateSaveState(); }, onClose: id => { selected = id; selectedLayoutItems.set(layout.id, id); redraw(); editLarge.focus({preventScroll:true}); } });
+    const openLarge = id => BandLayoutEditor.open({ layout, selectedId: id, onChange: update, isDirty: () => dirty.layouts.has(layout.id), save: async () => { if (dirty.sessions.has(layout.sessionId)) throw new Error('本番の予定も未保存です。閉じて本番画面の「保存内容を確認」を押すと、配置も一緒に保存できます。'); if (!await askAction('配置図を下書きに保存しますか？', ['この配置図だけ保存します。公開中の本番は再公開まで共有日程から外れます。'],[sessionLabel(session)],'下書きに保存')) throw new Error('保存を取り消しました。変更は残っています。'); await api.request('admin_save_layouts', { records: [layout] }); dirty.layouts.delete(layout.id); const fresh = await api.request('admin_bootstrap'); data.shared = fresh.shared; data.months = fresh.months; data.sessions.forEach(row => { const saved = fresh.sessions.find(s => s['予定ID'] === row['予定ID']); if (saved) row['確定状態'] = saved['確定状態']; }); updateSaveState(); }, onClose: id => { selected = id; selectedLayoutItems.set(layout.id, id); redraw(); editLarge.focus({preventScroll:true}); } });
     const editLarge = button('配置図を大きく編集', () => openLarge(selected), undefined, 'primary layout-open-editor');
     const drawing = el('div'); const controls = el('div');
     const redraw = () => {
@@ -1187,18 +1283,41 @@
   }
   function referenceBackup() {
     const card = el('section', undefined, 'card'); card.append(el('h2', '保存・バックアップ'));
-    card.append(el('p', '「下書きを保存」でアプリ用スプレッドシートへ履歴を残します。さらに現在の内容を1件のバックアップとして保存できます。', 'muted'));
+    card.append(el('p', '「変更を保存」でこのブラウザーに保存します。さらに現在の内容を1件のバックアップとして保存できます。', 'muted'));
     card.append(button('いまバックアップを作成', () => run(async () => { if (hasChanges()) throw new Error('未保存の変更があります。先に保存してからバックアップを作成してください。'); await api.request('admin_backup_references'); }, '現在のガイド・本番候補をバックアップしました。'))); return card;
   }
   function renderPublish() {
     if (!requireMonth()) return;
-    const panel = $('panel'); const card = el('section', undefined, 'card'); card.append(el('h2', '公開前チェック'));
-    const items = missing();
-    if (items.length) { const list = el('ul', undefined, 'checklist error'); items.forEach(item => list.append(el('li', item))); card.append(list); }
-    else card.append(el('p', sessions().length ? '先生・自主練の公開条件を満たしています。' : '公開する予定がありません。', sessions().length ? 'success' : 'warning'));
-    if (hasChanges()) card.append(el('p', '未保存の変更があります。先に「下書きを保存」を押してください。', 'warning'));
-    card.append(el('p', '予定・当番・自主練情報を変更して保存すると、その予定は下書きに戻ります。保存だけでは公開されません。確認後に公開してください。', 'muted'));
-    const publish = button(`${monthId}の予定を${currentMonth()['状態'] === '公開' ? '再公開' : '公開'}`, () => run(async () => { await api.request('admin_publish_month', { monthId }); await load(); }, '公開しました。下の共有画面に反映されています。'), undefined, 'primary'); publish.id = 'publish-month'; card.append(publish); panel.append(card);
+    const panel = $('panel'), card = el('section',undefined,'card');
+    const all = sessions(), drafts = unpublished(), items = missing();
+    card.append(el('h2',monthName() + 'の公開'));
+    if (!data.shared) card.append(el('p','現在の公開状況を確認できません。再読み込みしてください。','warning'));
+    else if (!all.length) card.append(el('p','公開する予定がありません。'));
+    else if (hasChanges()) card.append(el('p','未保存の変更があります。先に画面の保存ボタンで保存してください。','warning'));
+    else if (!drafts.length) card.append(el('p','全' + all.length + '件を公開中です。','success'));
+    else {
+      card.append(el('p','下書き ' + drafts.length + '件を含む全' + all.length + '件が共有日程に表示されます。'));
+      for (const s of drafts) card.append(button(sessionLabel(s) + '　編集 ›',() => editSession(s),undefined,'draft-link'));
+    }
+    if (items.length) {
+      card.append(el('h3','公開するには次の項目を設定してください'));
+      const list = el('ul',undefined,'error');
+      items.forEach(item => list.append(el('li',item))); card.append(list);
+    }
+    if (data.shared && drafts.length && !hasChanges()) {
+      const publish = button('公開する予定を確認',async () => {
+        if (!await askAction(monthName() + 'を公開しますか？',
+          ['この月の全' + all.length + '件が対象です。以下の下書き' + drafts.length + '件も共有日程に表示されます。'],
+          drafts.map(sessionLabel),'全' + all.length + '件を公開')) return;
+        await run(async () => {
+          await api.request('admin_publish_month',{monthId}); await load();
+          showResult(monthName() + 'の' + all.length + '件を公開しました。下の共有日程で確認できます。');
+        },'');
+      },undefined,'primary');
+      publish.id = 'publish-month'; card.append(publish);
+    }
+    card.append(el('p','プレビューではこのブラウザー内だけに反映されます。通知は送信されません。','muted'));
+    panel.append(card);
     panel.append(el('h2', '現在の共有画面（公開済みのみ）')); const shared = el('div'); if (data.shared) BandShared.render(shared, data.shared, monthId); else shared.append(el('p', '最新の公開状態を確認できていません。変更を保存し直すか、再読み込みしてください。', 'warning')); panel.append(shared);
   }
   async function saveChanges() {
@@ -1236,7 +1355,7 @@
     await load();
   }
   $('go-publish').addEventListener('click', () => { tab = 'publish'; render(); });
-  $('save').addEventListener('click', () => run(saveChanges, '下書きを保存しました。公開状況で確認してから公開してください。'));
+  $('save').addEventListener('click', requestSave);
   $('reload').addEventListener('click', () => { if (!hasChanges() || confirm('未保存の変更を破棄して再読み込みしますか？')) run(load, '最新の状態を読み込みました。'); });
   $('forget').addEventListener('click', () => { if (!hasChanges() || confirm('未保存の変更を破棄して認証を解除しますか？')) { api.forget(); data = undefined; $('panel').replaceChildren(); $('workspace').hidden = true; message('認証を解除しました。再度利用するには管理者の招待URLから開いてください。'); } });
   $('connect').addEventListener('click', () => run(async () => { api.configure($('api-url').value.trim()); await load(); }, '接続しました。'));

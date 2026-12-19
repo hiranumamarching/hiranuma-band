@@ -21,8 +21,8 @@
   <script src="practice-plan.js" defer></script>
   <script src="layout-mobile.js" defer></script>
   <script src="participation.js?v=1" defer></script>
-  <script src="admin.js?v=agenda2" defer></script>
-  <link rel="stylesheet" href="agenda.css?v=2">
+  <script src="admin.js?v=publish5" defer></script>
+  <link rel="stylesheet" href="agenda.css?v=publish5">
 </head>
 <body class="app-shell">
   <header class="app-header"><div class="shell app-brand"><img src="icons/icon-192.png" width="48" height="48" alt="平沼マーチングバンド"><div><p class="eyebrow">平沼マーチングバンド</p><h1>運営管理</h1></div><span class="app-mode">プレビュー</span></div></header>
@@ -40,7 +40,8 @@
     </section>
     <fieldset id="workspace" hidden>
       <legend class="sr-only">月間運営</legend>
-      <div class="toolbar"><strong id="month-title"></strong><span id="save-state"></span><button id="save" class="primary" type="button">下書きを保存</button><button id="go-publish" type="button" hidden>公開へ進む</button></div>
+      <div class="toolbar"><strong id="month-title"></strong><span id="save-state" role="status"></span><button id="save" class="primary" type="button">下書きを保存</button><button id="go-publish" type="button" hidden>公開内容を確認</button></div>
+      <div id="operation-result" role="status" hidden></div>
       <nav id="tabs" aria-label="主な作業" class="tabs admin-main-tabs"></nav>
 
       <nav id="utility-tabs" aria-label="補助メニュー" class="utility-tabs"></nav>
