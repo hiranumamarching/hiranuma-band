@@ -17,7 +17,7 @@ window.LinePreview=(()=>{
     const rows=[];
     const month=Number(monthId.slice(5))+'月';
     const date=deadline?MonthView.date(deadline).label:'';
-    const link='https://hiranumamarching.github.io/hiranuma-band/app/preview/parent.html?view=answer&month='+monthId+'&v=line1';
+    const link='https://hiranumamarching.github.io/hiranuma-band/app/preview/parent.html?view=answer&month='+monthId+'&v=site1'+(window.WinterSample?.trial?'&trial=start':'');
     const add=(name,when,on,reason,text,admin=false)=>{
       const skip=!opts.enabled?'自動通知オフ':!on?'設定オフ':reason;
       rows.push({name,when,admin,skip,text:skip?'':text});

@@ -70,7 +70,7 @@ function createHarness() {
     Object.entries(definitions).forEach(([name, rows]) => { const sheet = new Sheet(name); sheet.rows = structuredClone(rows); referenceSheets.set(name, sheet); });
     externalSpreadsheets.set(id, { getSheetByName: name => referenceSheets.get(name) });
   }
-  const propertyStore = { getProperty: key => properties.get(key), setProperty: (key, value) => properties.set(key, value) };
+  const propertyStore = { getKeys:()=>[...properties.keys()], getProperty: key => properties.get(key), setProperty: (key, value) => properties.set(key, value) };
   const context = ({ Date, console, PropertiesService: { getScriptProperties: () => propertyStore }, SpreadsheetApp: { create: () => spreadsheet, openById: id => { if (id === 'DUMMY_DATABASE') return spreadsheet; if (externalSpreadsheets.has(id)) return externalSpreadsheets.get(id); throw new Error('unknown database'); } }, Logger: { log() {} }, Session: { getScriptTimeZone: () => 'Asia/Tokyo' }, Utilities: { getUuid: randomUUID, formatDate: (date, zone, format) => {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(date).map(p => [p.type, p.value]));
     const day = `${parts.year}-${parts.month}-${parts.day}`, time = `${parts.hour}:${parts.minute}`;
@@ -323,7 +323,61 @@ const API_ERROR = {
   SELF_PRACTICE_INCOMPLETE: 'self_practice_incomplete'
 };
 
+// Only an explicit administrator publication may create a public month.
+// This feed never reads private tables, tokens or raw session records.
+function siteKey_(month) { return 'WEB_CALENDAR_V1_'+validMonthId_(month); }
+function siteMonth_(month) {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty(siteKey_(month))||'null');
+}
+function siteRead_() {
+  try {
+    const props=PropertiesService.getScriptProperties();
+    const months={};
+    const now=new Date(Date.now()+32400000).toISOString().slice(0,10);
+    const keys=props.getKeys().filter(k=>/^WEB_CALENDAR_V1_20\d\d-\d\d$/.test(k)).sort();
+    for(const key of keys) {
+      const month=key.slice(-7);
+      if(month<now.slice(0,7)) continue;
+      const records=siteMonth_(month);
+      months[month]=records.filter(r=>r.date>=now).map(r=>{
+        const item={date:r.date,start:r.start,end:r.end,type:r.type};
+        if(r.type==='event') {item.title=r.title;item.venue=r.venue;}
+        else item.parts=r.parts;
+        return item;
+      });
+    }
+    return jsonResponse_({ok:true,months:months});
+  } catch (_) { return jsonResponse_({ok:false}); }
+}
+function sitePrepare_(sessions,choices) {
+  if(choices===undefined) return null;
+  const reject=()=>{throw apiError_(API_ERROR.INVALID_REQUEST,'公式サイトの掲載内容を確認してください。');};
+  if(!Array.isArray(choices)) reject();
+  const seen=new Set();
+  const rows=choices.map(c=>{
+    const s=sessions.find(r=>r['予定ID']===c.id);
+    if(!s||seen.has(c.id)||!validDate_(s['日付'])) reject();
+    seen.add(c.id);
+    const event=s['種別']==='本番';
+    if((!event&&s['種別']!=='通常練習')||(s['実施有無_am']==='なし'&&(event||s['実施有無_pm']==='なし'))) reject();
+    const row={id:c.id,date:s['日付'],type:event?'event':'practice',start:s['開始']||'',end:s['終了']||''};
+    if(event){
+      if(typeof c.title!=='string'||!c.title.trim()||c.title.length>80||typeof c.venue!=='string'||c.venue.length>80) reject();
+      row.title=c.title.trim();row.venue=c.venue.trim();
+      row.start=c.start||'';row.end=c.end||'';
+    } else {
+      row.parts=['金管','ドラム','鍵盤','合奏','基礎練習'].filter(p=>Array.isArray(c.parts)&&c.parts.includes(p));
+    }
+    if(![row.start,row.end].every(t=>typeof t==='string'&&(!t||/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))) reject();
+    if(row.start&&row.end&&row.end<=row.start) reject();
+    return row;
+  });
+  const json=JSON.stringify(rows);
+  if(encodeURIComponent(json).replace(/%../g,'x').length>8500) reject();
+  return json;
+}
 function doGet(e) {
+  if(e && e.parameter && e.parameter.action==='website_calendar') return siteRead_();
   try {
     return jsonResponse_(handleRead_(e && e.parameter ? e.parameter : {}));
   } catch (error) {
@@ -521,6 +575,7 @@ function adminBootstrap_() {
     places: allPlaces_()
   };
   return {
+    siteMonths: latestRows_(readTable_('months'),function(r){return r['月ID'];}).map(r=>({month:r['月ID'],rows:siteMonth_(r['月ID'])})),
     performanceVersion: 2,
     instruments: instrumentRows_(),
     masters: masters,
@@ -657,7 +712,7 @@ function saveAdmin_(request) {
     case 'admin_save_teachers':
       return adminSaveTeachers_(request.records || []);
     case 'admin_publish_month':
-      return adminPublishMonth_(request.monthId);
+      return adminPublishMonth_(request.monthId,request.website);
     default:
       throw apiError_(API_ERROR.INVALID_REQUEST, '管理者 action が不正です。');
   }
@@ -931,7 +986,7 @@ function adminSaveTimelineItems_(records) {
   });
 }
 
-function adminPublishMonth_(monthId) {
+function adminPublishMonth_(monthId,website) {
   return withWriteLock_(function() {
     const month = indexBy_(latestRows_(readTable_('months'), function(row) { return row['月ID']; }), '月ID')[monthId];
     if (!month) throw apiError_(API_ERROR.INVALID_REQUEST, '対象月が見つかりません。');
@@ -940,8 +995,10 @@ function adminPublishMonth_(monthId) {
     sessions.forEach(cleanSession_);
     const missing = selfPracticeMissingItems_(sessions);
     if (missing.length) throw apiError_(API_ERROR.SELF_PRACTICE_INCOMPLETE, '自主練の公開条件が不足しています: ' + missing.join(' / '));
+    const site=sitePrepare_(sessions,website);
     appendObjects_('sessions', sessions.map(function(session) { const row = copyObject_(session); row['確定状態'] = '公開'; return row; }));
     const publishedMonth = copyObject_(month); publishedMonth['状態'] = '公開'; appendObjects_('months', [publishedMonth]);
+    if(site!==null) PropertiesService.getScriptProperties().setProperty(siteKey_(monthId),site);
     return { monthId: monthId, publishedSessions: sessions.length };
   });
 }
@@ -1418,7 +1475,10 @@ function adminDeleteSession_(sessionId) {
   return withWriteLock_(function() {
     const row = indexBy_(activeSessions_(), '予定ID')[sessionId];
     if (!row) throw apiError_(API_ERROR.INVALID_REQUEST, '予定がありません。');
-    row['確定状態'] = '削除'; appendObjects_('sessions', [row]); return { saved: 1 };
+    row['確定状態'] = '削除'; appendObjects_('sessions', [row]);
+    const calendar=siteMonth_(row['月ID']);
+    if(calendar) PropertiesService.getScriptProperties().setProperty(siteKey_(row['月ID']),JSON.stringify(calendar.filter(r=>r.id!==sessionId)));
+    return { saved: 1 };
   });
 }
 
@@ -1609,10 +1669,17 @@ return {projectTimelinePlace_,setupBandDatabase,ensureSheet_,seedDemoData_,appen
 }
 
 
-const KEY=window.WinterSample?'hiranuma.preview.winter.v1':'hiranuma.preview.20261024.v1';
+const KEY=window.WinterSample?.trial?'hiranuma.preview.start.v1':window.WinterSample?'hiranuma.preview.winter.v1':'hiranuma.preview.20261024.v1';
 const snapshot=h=>JSON.stringify({version:1,sheets:[...h.sheets].map(([name,s])=>[name,s.rows]),properties:[...h.properties]});
 function restore(text){const saved=JSON.parse(text);if(saved.version!==1)throw Error('プレビュー保存形式が違います');const h=createHarness();for(const [name,rows] of saved.sheets)h.spreadsheet.insertSheet(name).rows=rows;for(const [k,v] of saved.properties)h.properties.set(k,v);useDemoNames(h);window.WinterSample?.expandCaptions(h);window.WinterSample?.addPractices(h);return h;}
-function initial(){const h=createHarness();h.context.setupBandDatabase();if(window.WinterSample)return window.WinterSample.seed(h);const now=new Date(),month=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+function initial(){const h=createHarness();h.context.setupBandDatabase();if(window.WinterSample?.trial){
+  for(const table of ['months','sessions'])h.sheets.get(table).rows.splice(1);
+  h.sheets.get('m_members').rows.splice(14);
+  const g=h.sheets.get('m_guardians');
+  g.rows=g.rows.filter((r,i)=>!i||Number(r[0].slice(1))<=12);
+  useDemoNames(h);return h;
+}
+if(window.WinterSample)return window.WinterSample.seed(h);const now=new Date(),month=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 if(month!=='2026-09')h.admin('admin_create_month',{monthId:month,generateSaturdays:true});
 const sample=h.admin('admin_bootstrap').sessions[0];const id='PREVIEW-EVENT';const event={...sample,'予定ID':id,'月ID':month,'日付':month+'-24','種別':'本番','集合':'','開始':'','終了':'','解散':'','実施有無_am':'実施',staffing_am:'未定','担当先生ID_am':'','実施有無_pm':'なし',staffing_pm:'','担当先生ID_pm':'','備考':'架空の本番です。集合・時刻は未定。'};
 h.admin('admin_save_sessions',{records:[event]});h.admin('admin_save_event',{records:[{'予定ID':id,'本番名':'架空本番サンプル','会場':'架空ホール','衣装':'見本の衣装','子どもの持ち物':'見本の持ち物','全体連絡':'操作確認用の架空データです。'}]});

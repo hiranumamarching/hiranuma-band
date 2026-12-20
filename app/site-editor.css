@@ -1,0 +1,6 @@
+.site-options{margin-block:1rem;overflow-wrap:anywhere}
+.site-options fieldset{margin:.6rem 0;padding:.6rem;min-width:0;border:1px solid #adc3d4;border-radius:12px}
+.site-options label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-right:.75rem;min-height:44px;max-width:100%}
+.site-options input[type=checkbox]{width:1.25rem;height:1.25rem;min-height:0}
+.site-options input:not([type=checkbox]){max-width:100%;min-width:0}
+.site-options ul{padding:1rem 1rem 1rem 2rem;background:#edf6fd;color:#16344b;border-radius:12px}

@@ -1,7 +1,7 @@
 /* Local backup only. Never uploads or connects to GAS. */
 (function(root){
 'use strict';
-const KEY=root.WinterSample?'hiranuma.preview.winter.v1':'hiranuma.preview.20261024.v1',LIMIT=20*1024*1024;
+const KEY=root.WinterSample?.trial?'hiranuma.preview.start.v1':root.WinterSample?'hiranuma.preview.winter.v1':'hiranuma.preview.20261024.v1',LIMIT=20*1024*1024;
 const fail=message=>{throw new Error(message);};
 function validate(raw){
  if(typeof raw!=='string'||raw.length>LIMIT)fail('バックアップが大きすぎるか形式が不正です。');

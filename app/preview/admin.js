@@ -207,7 +207,7 @@
       const s = data.sessions.find(row => row['予定ID'] === badge.dataset.scheduleState);
       if (s) setBadge(badge,s);
     });
-    const publish = $('publish-month'); if (publish) publish.disabled = busy || hasChanges() || !data.shared || !drafts || missing().length > 0;
+    const publish = $('publish-month'); if (publish) publish.disabled = busy || hasChanges() || !data.shared || (!drafts && !data.siteMonths) || missing().length > 0;
   }
   async function run(task, success) {
     if (busy) return;
@@ -1489,7 +1489,7 @@
     dialog.setAttribute('aria-label', '曲・MCをまとめて取り込む');
     dialog.style.cssText = 'width:min(640px,calc(100vw - 24px));max-height:85vh;overflow:auto;box-sizing:border-box';
     const notice = el('p'); notice.setAttribute('role','status');
-    const storageKey='hiranuma.preview.20261024.v1';
+    const storageKey=window.WinterSample?.trial?'hiranuma.preview.start.v1':'hiranuma.preview.20261024.v1';
     let originalSnapshot;
     try { originalSnapshot=localStorage.getItem(storageKey); } catch (_) { message('保存データを読み取れません。取込を中止しました。',true); return; }
     const alreadyImported = prefix => {
@@ -2182,13 +2182,16 @@
       const list = el('ul',undefined,'error');
       items.forEach(item => list.append(el('li',item))); card.append(list);
     }
-    if (data.shared && drafts.length && !hasChanges()) {
-      const publish = button(window.WinterSample ? Number(monthId.slice(-2))+'月の全'+all.length+'件を公開する' : '公開する予定を確認',async () => {
+    if (data.shared && all.length && !hasChanges()) {
+      const site=data.siteMonths && window.calendarEditor(card,all,data.events,data.siteMonths.find(m=>m.month===monthId)?.rows,!!window.WinterSample);
+      const publish = button(!drafts?'掲載内容を更新する':window.WinterSample ? Number(monthId.slice(-2))+'月の全'+all.length+'件を公開する' : '公開する予定を確認',async () => {
+        const review=site?.();
+        if(review?.website.some(c=>'title' in c && !c.title)){message('公開する本番名を入力してください。',true);return;}
         if (!await askAction(monthName() + 'を公開しますか？',
           [(window.WinterSample && drafts.some(revised) ? '変更前の内容が新しい内容に切り替わります。' : '')+'この月の全' + all.length + '件が対象です。以下の下書き' + drafts.length + '件も共有日程に表示されます。'],
-          drafts.map(sessionLabel),'全' + all.length + '件を公開')) return;
+          [...drafts.map(sessionLabel),...(review?.lines||[])],'全' + all.length + '件を公開')) return;
         await run(async () => {
-          await api.request('admin_publish_month',{monthId}); await load();
+          await api.request('admin_publish_month',{monthId,website:review?.website}); await load();
           showResult(monthName() + 'の' + all.length + '件を公開しました。「公開済みの日程を見る」で確認できます。');
         },'');
       },undefined,'primary');

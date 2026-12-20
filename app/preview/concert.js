@@ -2,6 +2,7 @@
 // Standalone, fictitious rehearsal data. No imports, network, or production identifiers.
 (() => {
   const params = new URLSearchParams(location.search);
+  const trial=params.get('trial')==='start';
   const teacher=location.pathname.endsWith('teacher.html');
   const adminPage=location.pathname.endsWith('admin.html');
   const parentPage=location.pathname.endsWith('parent.html');
@@ -34,12 +35,13 @@
         const person=params.get('person');
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
+      if(trial){query.set('trial','start');query.set('v','site1');}
       item.href=file+'?'+query;
     }
     roles.append(item);
   }
   if (!parentPage || ownFamily || params.get('demo')==='roles') document.body.prepend(roles);
-  const month = '2026-12', id = 'WINTER-SHOW';
+  const month = trial?'2027-01':'2026-12', id = 'WINTER-SHOW';
   const member = n => 'M' + String(n).padStart(3,'0');
   const mcLines = [
     {id:'WIN-T2', person:member(3), label:'ごあいさつ・1曲目の紹介', text:"みなさんこんにちは！平沼マーチングバンドです\n1曲目に演奏したのは【オーシャンゼリゼ】です\n曲の途中に別の曲がかくれていたのですが気づいた人はいますか？？\n実は・・・ダニーボーイという曲がかくれていました。\n楽しんでもらえましたか？"},
@@ -53,6 +55,7 @@
   const household = mcLines.some(c=>c.person===person) ? (Number(person.slice(1))-1)%10 : 0;
   // Only expand unchanged captions from the original winter demo. Never replace user edits.
   function expandCaptions(h) {
+    if(trial)return;
     const rows=h.sheets.get('timeline_items')?.rows;
     if (!rows?.length) return;
     const [key,session,kind,content]=['項目ID','予定ID','種別','内容'].map(k=>rows[0].indexOf(k));
@@ -89,6 +92,7 @@
   }
   // Seed only missing Saturdays. Never publish an existing draft or recreate a deleted date.
   function addPractices(h) {
+    if(trial)return;
     const marker='DEMO_DEC_PRACTICES_V1';
     if (h.properties.has(marker)) return;
     const db=h.context;
@@ -650,10 +654,10 @@
     if (params.get('view')==='monthly' && !ownFamily) navigate(admin?1:2);
     else if (teacher || (!ownFamily && (params.get('view')==='home' || (!params.has('view') && !params.has('back') && !params.has('person'))))) navigate(0); else sync();
   }
-  window.WinterSample={ownFamily,demoMonth,returnTab,stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
+  window.WinterSample={trial,ownFamily,demoMonth,returnTab,stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const notice=document.querySelector('.demo > summary, .preview-notice > summary');
-    if (notice) notice.textContent='練習・本番の見本（端末内保存）';
+    if (notice) notice.textContent=trial?'入力テスト · 架空名のみ · 端末内保存':'練習・本番の見本（端末内保存）';
     bottomMenu(location.pathname.endsWith('admin.html'));
   });
 })();
