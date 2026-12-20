@@ -59,3 +59,41 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
 .next-part {padding:10px 12px;color:#13523c;background:#e2f6ec;border-radius:9px;margin-bottom:12px}
 .winter-script summary {cursor:pointer;min-height:44px;padding:10px 0;color:var(--navy);font-weight:600}
 .winter-script small {display:block;color:var(--muted)}
+
+/* 冬の個人カード */
+.fp-open { width:100%; margin:8px 0 14px; }
+.family-printing > :not(.family-print) { display:none !important; }
+.family-print { max-width:760px; margin:auto; padding:0 10px 18px; }
+.fp-controls { display:flex; justify-content:space-between; padding:8px 0; position:sticky; top:0; z-index:3; background:var(--bg); }
+.fp-options { display:flex; gap:5px; }
+.fp-options label { flex:auto; display:flex; align-items:center; justify-content:center; gap:4px; min-height:44px; font-size:.85rem; background:white; border:1px solid var(--line); border-radius:9px; }
+.fp-options input { min-height:0; height:17px; width:17px; margin:0; accent-color:var(--navy); }
+.fp-sheet { background:white; margin-top:14px; padding:14px; overflow-wrap:anywhere; line-height:1.4; }
+.fp-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; font-size:.88em; }
+.fp-heading strong { font-size:1.25em; }
+.fp-sheet h2,.fp-sheet h3 { margin:12px 0 4px; border-bottom:2px solid; padding-bottom:4px; break-after:avoid; }
+.fp-sheet h2 { font-size:1.3em; }
+.fp-sheet h3 { font-size:1.1em; }
+.fp-row,.fp-step { padding:4px 0; border-bottom:1px solid #adb5c2; break-inside:avoid; }
+.fp-row { display:grid; grid-template-columns:4.3em 1fr; }
+.fp-step { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 10px; }
+.fp-step strong { color:var(--navy); }
+.fp-lines { white-space:pre-wrap; font-size:1.2em; border-left:3px solid; padding-left:.75em; margin:16px 0; line-height:1.7; }
+.fp-cue,.fp-map { break-inside:avoid; }
+.fp-map + .fp-map { margin-top:18px; }
+@media print {
+  @page { size:A4 portrait; margin:12mm; }
+  html:has(.family-printing),body.family-printing { margin:0; padding:0; background:white; }
+  .family-print,.fp-sheet { margin:0; padding:0; max-width:none; color:black; font-size:12pt; }
+  .fp-controls,.fp-options { display:none; }
+  .fp-sheet:not([hidden]) ~ .fp-sheet:not([hidden]) { break-before:page; }
+  .fp-sheet .winter-board { background:white; color:black; container-type:normal; margin:4px 0; }
+  .fp-sheet .stage-hint,.fp-sheet .stage-view .stage-map { display:none; }
+  .fp-sheet .stage-pane { overflow:visible; }
+  .fp-sheet .winter-grid { min-width:0 !important; }
+  .fp-sheet .winter-grid .winter-place { background:white; border:1px solid #666; color:black; }
+  .fp-sheet .winter-grid .is-mine { border:4px double black; box-shadow:none; }
+  .fp-sheet .winter-badge,.fp-sheet .winter-instrument,.fp-sheet .winter-name { color:black; font-size:11pt; }
+  .fp-sheet .is-mine .winter-instrument { font-weight:bold; }
+  .fp-lines { font-size:16pt; }
+}

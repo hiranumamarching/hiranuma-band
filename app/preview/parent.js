@@ -370,6 +370,125 @@
     closing.append(el('summary','アンコール後のひとこと（担当未指定）'),el('p','ありがとうございました！'));
     panel.append(closing);
   }
+  function printMemberCard(data, session, event, member, trigger) {
+    const person = member['子どもID'], name = member['氏名'], id = session['予定ID'];
+    const stage = data.stageItems.filter(t => t.sessionId === id && t.day !== '前日').sort(BandShared.stageOrder);
+    const songs = stage.filter(t => t.kind === '曲');
+    const mcs = stage.filter(t => t.kind === 'MC');
+    const speaks = t => t.roles[person]?.includes('話す担当');
+    const instruments = t => t.instruments[person] || [];
+    const label = t => t.kind === 'MC' ? 'MC '+(mcs.indexOf(t)+1) :
+      t.kind === '曲' ? (songs.indexOf(t)+1)+'曲目　'+t.title : t.title;
+    const mic = t => (t.handoffs[person] || []).map(h => h.out ?
+      h.label+'を'+h.other+'に渡す' : h.other+'から'+h.label+'を受け取る');
+    const root = el('section', undefined, 'family-print');
+    const controls = el('div', undefined, 'fp-controls');
+    const options = el('div', undefined, 'fp-options');
+    const top = window.scrollY;
+    function close() {
+      root.remove();
+      document.body.classList.remove('family-printing');
+      document.removeEventListener('keydown', escape);
+      trigger.focus({preventScroll:true});
+      window.scrollTo(0, top);
+    }
+    const escape = e => { if (e.key === 'Escape') close(); };
+    const print = button('印刷・PDF保存', () => window.print(), undefined, 'primary');
+    controls.append(button('‹ 戻る', close), print);
+    root.append(controls, options);
+    function section(title) {
+      const part = el('article', undefined, 'fp-sheet');
+      const input = el('input');
+      input.type = 'checkbox'; input.checked = true;
+      input.addEventListener('change', () => {
+        part.hidden = !input.checked;
+        print.disabled = !options.querySelector('input:checked');
+      });
+      const pick = el('label');
+      pick.append(input, title); options.append(pick); root.append(part);
+      return part;
+    }
+    function heading(part, title) {
+      const line = el('div', undefined, 'fp-heading');
+      line.append(el('strong', name+' さん'), el('span', session['日付']+'　'+(event['本番名'] || '本番')));
+      part.append(line, el('h2', title));
+    }
+    function row(part, key, text) {
+      const line = el('div', undefined, 'fp-row');
+      line.append(el('strong', key), el('span', text || '未定'));
+      part.append(line);
+    }
+    const day = section('当日の流れ');
+    heading(day, '当日の流れと自分の出番');
+    const place = data.places.find(p => p['場所ID'] === session['場所ID']);
+    row(day, '集合', (session['集合'] || '時間未定')+'　'+(place?.['名称'] || '場所未定'));
+    row(day, '本番', (session['開始'] || '未定')+' 〜 '+(session['終了'] || '未定')+'　'+(event['会場'] || '会場未定'));
+    row(day, '解散', session['解散']);
+    row(day, '服装', event['衣装']);
+    row(day, '持ち物', event['子どもの持ち物']);
+    const duties = data.timelineItems.filter(t => t['予定ID'] === id && t['日区分'] !== '前日' &&
+      t.scope !== 'ステージ進行' && String(t['担当']).split(',').includes(person)).sort(BandShared.compareTimeline);
+    if (duties.length) day.append(el('h3','自分の予定'));
+    for (const t of duties) {
+      const title = t['内容'] === '子どもを引率して会場へ移動' ? 'みんなで会場へ移動' : t['内容'];
+      row(day, t['時刻'] || '未定', [title, BandShared.timelinePlace(t,data.places), t['持ち物'], t['注意点']].filter(Boolean).join('　'));
+    }
+    day.append(el('h3','ステージの順番'));
+    for (const t of stage) {
+      const tasks = [...instruments(t), ...mic(t)];
+      if (speaks(t)) tasks.push('★ セリフを読む');
+      if (t.roles[person]?.includes('次の準備')) tasks.push('次の曲の準備');
+      if (t.roles[person]?.includes('進行担当')) tasks.push('進行担当');
+      if (t.kind === '曲' && !t.stage.layoutId) tasks.push('担当未確認');
+      if (t.kind === 'MC' && !tasks.length) continue;
+      const line = el('div', undefined, 'fp-step');
+      line.append(el('span', label(t)), el('strong', tasks.join('・')));
+      day.append(line);
+    }
+    const spoken = mcs.filter(speaks);
+    if (spoken.length) {
+      const script = section('自分のMC');
+      heading(script, '自分のMC台本');
+      for (const t of spoken) {
+        const part = el('section', undefined, 'fp-cue');
+        const i = stage.indexOf(t);
+        const cue = window.WinterSample.mcLines.find(c => c.id === t.id && c.text === t.title);
+        part.append(el('h3', label(t)+'　'+(cue?.label || '自分のセリフ')));
+        part.append(el('strong', i ? label(stage[i-1])+' のあと' : '最初の出番'));
+        const hands = t.handoffs[person] || [];
+        mic(t).forEach((text,j) => { if (!hands[j].out) part.append(el('div',text)); });
+        part.append(el('div', t.title || '（台本未入力）', 'fp-lines'));
+        mic(t).forEach((text,j) => { if (hands[j].out) part.append(el('div',text)); });
+        const next = stage.slice(i+1).find(s => s.handoffs[person]?.length || speaks(s));
+        if (next) (next.handoffs[person] || []).forEach((h,j) => {
+          if (h.out) part.append(el('div', label(next)+'の前に'+mic(next)[j]));
+        });
+        if (stage[i+1]) part.append(el('strong', '次は　'+label(stage[i+1])));
+        script.append(part);
+      }
+    }
+    const mine = songs.filter(t => instruments(t).length);
+    if (mine.length) {
+      const maps = section('配置図');
+      for (const t of mine) {
+        const part = el('section', undefined, 'fp-map');
+        heading(part, label(t));
+        const layout = data.layouts.find(l => l.sessionId === id && l.id === t.stage.layoutId);
+        if (layout) {
+          const board = window.WinterSample.fixedBoard(layout, person);
+          board.querySelectorAll('.winter-place:not(.is-mine) .winter-name').forEach(n => n.remove());
+          part.append(board);
+        } else part.append(el('p','配置図未登録　'+instruments(t).join('・')));
+        maps.append(part);
+      }
+    }
+    document.body.append(root);
+    document.body.classList.add('family-printing');
+    document.addEventListener('keydown', escape);
+    window.scrollTo(0,0);
+    controls.firstElementChild.focus({preventScroll:true});
+  }
+
   function renderCards(panel) {
     if (!state.cards) { panel.append(el('p', '個人カードを読み込んでいます…', 'muted')); fetchCards(); return; }
     const data = state.cards; const sessions = (data.sessions || []).slice().sort((a,b) => a['日付'].localeCompare(b['日付']));
@@ -383,6 +502,13 @@
     if (window.WinterSample) {
       const who = people.find(([id])=>id===state.cardPerson)?.[1];
       if (state.cardSession==='WINTER-SHOW') {
+        const member = data.members.find(m => m['子どもID'] === state.cardPerson);
+        if (member) {
+          const session = sessions.find(s => s['予定ID'] === state.cardSession);
+          const print = button(member['氏名']+'さんの分を印刷', () =>
+            printMemberCard(data, session, event || {}, member, print), undefined, 'primary fp-open');
+          panel.append(print);
+        }
         panel.append(window.WinterSample.songBoard(
           data.stageItems.filter(t=>t.sessionId===state.cardSession),data.layouts,state.cardPerson));
         winterCueCard(panel,data,who);
