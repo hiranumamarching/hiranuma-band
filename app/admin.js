@@ -218,6 +218,7 @@
     }),el('p','入力控えには個人情報が含まれます。公開場所に置かず、復旧後も慎重に保管してください。','muted'), result);
     $('panel').prepend(box);
   }
+  let repeatOpened=false;
   async function load() {
     const next = await api.request('admin_bootstrap'); if(next.performanceVersion !== 2) throw new Error('保存APIの更新が必要です。旧APIへの保存を停止しました。管理者に確認してください。'); data = next; api.acceptRevision(next._revision); rosterDraft = buildRosterDraft();
     protectedTimes.clear(); practiceNotices.clear(); practiceSlotDrafts.clear();
@@ -228,6 +229,13 @@
     data.sessions.forEach(session => protectedTimes.set(session['予定ID'], new Set(timeFields.filter(key => session[key] !== undefined && session[key] !== ''))));
     Object.values(dirty).forEach(set => set.clear()); monthDirty = false; rosterDirty = false; deadlineDraft = undefined;
     $('connection').hidden = true; $('workspace').hidden = false; render();
+    if (!repeatOpened && new URLSearchParams(location.search).get('copy')==='1') {
+      repeatOpened=true;
+      const url=new URL(location.href);
+      url.searchParams.delete('copy');
+      if(location.protocol==='https:') history.replaceState(history.state,'',url);
+      openRepeat();
+    }
   }
   function render() {
     $('workspace').classList.toggle('agenda-view', tab === 'plan' && !selectedPlan);
@@ -326,6 +334,7 @@
               const line=el('p');line.append(anchor);details.append(line);
             }
             row.append(details);
+            if(!note && date) row.append(button('この本番を複製',()=>openRepeat(doc),undefined,'repeat-start'));
           }
           row.append(el('small',col?'月間表 '+col+'列　'+(answers?'回答数 '+answers:'集計なし'):'本番資料から追加'));
           box.append(row);
@@ -659,7 +668,7 @@
     panel.append(nav);
     const create = el('div', undefined, 'agenda-create');
     create.append(button('＋ 日程を追加', openSessionAdd, undefined, 'primary'), button('月間一括作成', openSaturdayPicker));
-    panel.append(create);
+    panel.append(create,repeatButton());
     if (!list.length) { panel.append(el('p','この月の予定はまだありません。土曜練習は「月間一括作成」でまとめて追加できます。','muted')); return; }
     const filters = ['すべて','練習','本番','要確認'];
     const bar = pills(filters.map(f => [f,f]), planFilter, f => {
@@ -1334,8 +1343,34 @@
     return event;
   }
   const selectedEvents = new Map();
+  function repeatButton() {
+    return button('過去の本番から作る', ()=>openRepeat(), undefined, 'repeat-start');
+  }
+  function openRepeat(source) {
+    if (hasChanges()) return message('先に編集中の変更を保存してください。',true);
+    const places=data.masters.places.filter(placeIsActive);
+    RepeatEvent.open(data,places,draft=>{
+      if (hasChanges()) return message('先に編集中の変更を保存してください。',true);
+      const next=monthKey(draft.date);
+      if(next!==monthId && !switchMonth(next)) return;
+      const session=createSession({date:draft.date,type:'本番'},places);
+      session.場所ID=draft.place;
+      if(draft.times) timeFields.forEach(k=>{session[k]=draft.times[k]||'';});
+      const id=session.予定ID, {layouts,rows}=draft.build(id);
+      stageSessions([session]);
+      Object.assign(eventFor(session),{本番名:draft.name,会場:draft.venue});
+      dirty.events.add(id);
+      data.layouts.push(...layouts);
+      data.timelineItems.push(...rows);
+      layouts.forEach(l=>dirty.layouts.add(l.id));
+      rows.forEach(t=>dirty.timelineItems.add(t.項目ID));
+
+      openEventSchedule(session);
+      showResult('複製しました。日時・会場・担当を確認し、「下書きを保存」を押してください。');
+    },source);
+  }
   function renderEvent() {
-    if (!requireMonth()) return;
+    $('panel').append(repeatButton());
     const panel = $('panel'); const candidates = eventSessions();
     const actions = el('div', undefined, 'event-links');
     const back = button('‹ 予定一覧に戻る', showPlanList);
