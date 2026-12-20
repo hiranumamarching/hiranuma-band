@@ -3,7 +3,28 @@
 (() => {
   const params = new URLSearchParams(location.search);
   const teacher=location.pathname.endsWith('teacher.html');
-  if (params.get('sample') !== 'winter') {
+  const winter=params.get('sample')==='winter';
+  const roles=node('nav','preview-roles');
+  roles.setAttribute('aria-label','テスト版の役割切り替え');
+  for (const [role,name] of [['admin','管理者'],['parent','保護者'],['teacher','先生']]) {
+    const file=role+'.html';
+    const active=location.pathname.endsWith('/'+file);
+    const item=node(active?'span':'a','',name);
+    if (active) item.setAttribute('aria-current','page');
+    else {
+      const query=new URLSearchParams();
+      if (winter) {
+        query.set('sample','winter');
+        const person=params.get('person');
+        if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
+      }
+      query.set('v','roles1');
+      item.href=file+'?'+query;
+    }
+    roles.append(item);
+  }
+  document.body.prepend(roles);
+  if (!winter) {
     if (teacher) document.addEventListener('DOMContentLoaded',()=>bottomMenu(false));
     return;
   }
@@ -486,18 +507,8 @@
   }
   window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
-    const banner=document.createElement('div');
-    banner.className='winter-demo';
-    banner.textContent='冬の見本・架空データ';
-    const admin=location.pathname.endsWith('admin.html');
-    bottomMenu(admin);
-    const link=document.createElement('a');
-    link.href=(admin?'parent':'admin')+'.html?sample=winter&v=home2';
-    link.textContent=admin?'保護者画面へ':'管理者画面へ';
-    banner.append(link);
-    document.querySelector('main').prepend(banner);
-    document.querySelectorAll('a[href]').forEach(a=>{
-      if (a!==link && /\/(admin|parent|teacher)\.html$/.test(a.pathname)) a.search=a.pathname.endsWith('teacher.html')?'?sample=winter&v=t3':'?sample=winter&view=layout';
-    });
+    const notice=document.querySelector('.demo > summary, .preview-notice > summary');
+    if (notice) notice.textContent='冬の見本・架空データ（端末内保存）';
+    bottomMenu(location.pathname.endsWith('admin.html'));
   });
 })();
