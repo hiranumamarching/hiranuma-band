@@ -3,23 +3,42 @@
 (() => {
   const params = new URLSearchParams(location.search);
   const teacher=location.pathname.endsWith('teacher.html');
+  const adminPage=location.pathname.endsWith('admin.html');
+  const parentPage=location.pathname.endsWith('parent.html');
+  // This route identifies a fictitious household only. It carries no credentials.
+  const ownFamily=parentPage && params.get('family')==='mine';
+  const demoMonth=/^20\d{2}-(0[1-9]|1[0-2])$/.test(params.get('month')) ? params.get('month') : '';
+  const returnTab=['home','event','plan','more','publish','references','deadline','roster'].includes(params.get('back')) ? params.get('back') : 'home';
   const roles=node('nav','preview-roles');
   roles.setAttribute('aria-label','テスト版の役割切り替え');
   for (const [role,name] of [['admin','管理者'],['parent','保護者'],['teacher','先生']]) {
     const file=role+'.html';
     const active=location.pathname.endsWith('/'+file);
     const item=node(active?'span':'a','',name);
-    if (active) item.setAttribute('aria-current','page');
-    else {
-      const query=new URLSearchParams();
-      const person=params.get('person');
-      if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
-      query.set('v','unified1');
+    if (active) {
+      item.setAttribute('aria-current','page');
+      if (ownFamily) item.textContent='保護者（自分）';
+    } else {
+      const query=new URLSearchParams({v:'mine1'});
+      if (adminPage && role==='parent') {
+        item.id='my-family-link';
+        item.append(node('small','','自分の出欠・当番'));
+        query.set('family','mine');
+      } else if (ownFamily && role==='admin') {
+        item.textContent='管理者に戻る';
+        if (demoMonth) query.set('month',demoMonth);
+        if (returnTab==='home') query.set('view','home');
+        else query.set('back',returnTab);
+      } else if (role==='parent') {
+        query.set('demo','roles');
+        const person=params.get('person');
+        if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
+      }
       item.href=file+'?'+query;
     }
     roles.append(item);
   }
-  document.body.prepend(roles);
+  if (!parentPage || ownFamily || params.get('demo')==='roles') document.body.prepend(roles);
   const month = '2026-12', id = 'WINTER-SHOW';
   const member = n => 'M' + String(n).padStart(3,'0');
   const mcLines = [
@@ -30,7 +49,7 @@
     {id:'WIN-T11', person:member(9), label:'終演のごあいさつ', text:"これで平沼マーチングバンドの演奏を終わります。この後もクリスマスコンサートをお楽しみください！\n最後まで聞いてくれてありがとうございました！"},
     {id:'WIN-T12', person:member(1), label:'アンコールの紹介', text:"アンコールありがとうございます。アンコール曲は横浜市歌です。この曲は私たちの住む横浜にゆかりのある親しまれてる曲です。\nとても親しまれている曲です。歌えるかたはぜひ歌いながらお聞きください"},
   ];
-  const person=params.get('person')||'M001';
+  const person=ownFamily?'M001':params.get('person')||'M001';
   const household = mcLines.some(c=>c.person===person) ? (Number(person.slice(1))-1)%10 : 0;
   // Only expand unchanged captions from the original winter demo. Never replace user edits.
   function expandCaptions(h) {
@@ -517,9 +536,9 @@
     new MutationObserver(sync).observe(tabs,{childList:true,subtree:true,attributeFilter:['aria-pressed']});
     workspace.append(menu);
     document.documentElement.classList.add('winter-menu');
-    if (teacher || params.get('view')==='home') navigate(0); else sync();
+    if (teacher || (!ownFamily && params.get('view')==='home')) navigate(0); else sync();
   }
-  window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
+  window.WinterSample={ownFamily,demoMonth,returnTab,stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const notice=document.querySelector('.demo > summary, .preview-notice > summary');
     if (notice) notice.textContent='練習・本番の見本（端末内保存）';

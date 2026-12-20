@@ -2,7 +2,7 @@
 (() => {
   const api = BandAPI.create('k');
   const $ = id => document.getElementById(id);
-  const state = { data: undefined, monthId: '', guardianId: '', tab: window.WinterSample?'card':'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: window.WinterSample?.person||'', cardSession: '', openSessions: new Set() };
+  const state = { data: undefined, monthId: window.WinterSample?.ownFamily ? window.WinterSample.demoMonth : '', guardianId: '', tab: window.WinterSample && !window.WinterSample.ownFamily?'card':'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: window.WinterSample?.person||'', cardSession: '', openSessions: new Set() };
   const tabs = [['input', '出欠・当番回答'], ['share', '予定を見る'], ['guide', '当番・本番ガイド'], ['card', '個人カード']];
   const attendanceKey = (memberId, sessionId) => `${memberId}|${sessionId}`;
   const offerKey = (guardianId, sessionId) => `${guardianId}|${sessionId}`;
@@ -201,6 +201,7 @@
     let index=0;
     BandShared.renderProgress(progress,stage.map(t=>t.kind==='MC'?{...t,title:(++index)+'　'+(window.WinterSample.mcLines.find(c=>c.text===t.title)?.label || t.title.split('\n')[0])}:t),data.layouts.filter(l=>l.sessionId===state.cardSession),person,'parent-'+state.cardSession);
     panel.append(button('最新の本番情報を読み込む',()=>{state.cards=undefined;render();},undefined,'text-link'));
+    if (window.WinterSample.ownFamily) return;
     const demo=fold(panel,'別の家庭の見本を試す');
     demo.append(sample);
   }
@@ -218,6 +219,7 @@
     render();
   }
   function render() {
+    document.body.classList.toggle('own-answer',Boolean(window.WinterSample?.ownFamily && state.tab==='input'));
     if (window.WinterSample) familyMenu();
     else {
       $('tabs').replaceChildren(...tabs.slice(0,2).map(([id,label]) => button(label,()=>switchTab(id),state.tab===id)));
@@ -287,7 +289,7 @@
     },undefined,'text-link');
     const tools = el('div',undefined,'answer-tools');
     tools.append(el('span','○ 出席・当番可　× 欠席・不可'), bulk);
-    if (window.WinterSample && required.length) panel.append(el('p','お子さんごとに出欠を、保護者は家庭で当番ができる時間を回答してください。','muted'));
+    if (window.WinterSample && !window.WinterSample.ownFamily && required.length) panel.append(el('p','お子さんごとに出欠を、保護者は家庭で当番ができる時間を回答してください。','muted'));
     if (required.length) panel.append(tools);
     if (window.WinterSample && !upcoming.length) {
       panel.append(el('p','過去の回答は下の「過去の予定」で確認できます。','muted'));
@@ -329,7 +331,7 @@
     bar.append(saveFeedbackNode,saveButton);
     bar.hidden = Boolean(window.WinterSample && !upcoming.length && !showPast && !hasUnsavedAnswers());
     panel.append(bar);
-    setSaveFeedback(state.saveFeedback.kind,state.saveFeedback.text || (window.WinterSample ? '回答を選ぶと途中でも保存できます' : '途中でも保存できます'));
+    setSaveFeedback(state.saveFeedback.kind,state.saveFeedback.text || (window.WinterSample?.ownFamily ? '途中でも保存できます' : window.WinterSample ? '回答を選ぶと途中でも保存できます' : '途中でも保存できます'));
   }
   function sessionEditor(s,update,past=false) {
     const sid = s['予定ID'], event = s['種別']==='本番';
@@ -725,7 +727,7 @@
   async function load() {
     const next = await api.request('parent_bootstrap'); if(next.performanceVersion !== 2) throw new Error('保存APIの更新が必要です。旧APIへの入力を停止しました。'); state.data = next; state.cards = undefined; state.attendance.clear(); state.offers.clear(); state.savedDrafts = false; setSaveFeedback('idle', '');
     state.monthId = preferredMonth(inputMonths());
-    state.guardianId = guardians()[0]?.['保護者ID'] || '';
+    state.guardianId = window.WinterSample?.ownFamily ? 'G001' : guardians()[0]?.['保護者ID'] || '';
     $('connection').hidden = true; $('workspace').hidden = false; render();
   }
   async function connect() { try { api.configure($('api-url').value.trim()); await load(); message('接続しました。'); } catch (error) { message(error.message || '接続できませんでした。', true); } }

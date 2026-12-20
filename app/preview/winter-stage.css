@@ -153,3 +153,18 @@
 .home-choice small { grid-column:2; font-size:.84rem; color:#465475; font-weight:500; }
 .home-choice::after { content:'›'; grid-column:3; grid-row:1/3; font-size:1.4rem; }
 .winter-home .home-resume { width:100%; margin-bottom:14px; background:#fff5de; color:#804000; white-space:normal; }
+@media screen {
+  #my-family-link { align-content:center; gap:1px; }
+  #my-family-link small { font-size:clamp(10px,3.2vw,12px); font-weight:550; }
+  .preview-roles > * { font-size:clamp(13px,4vw,15px); }
+  html:not(:has(.preview-roles)) { --role-height:0px; }
+}
+.own-answer #tabs.winter-family { display:none; }
+.own-answer .answer-tools { margin:4px 0; }
+.own-answer .answer-tools span { font-size:.8rem; }
+.own-answer main .demo:not([open]) { margin:0; }
+@media (max-height:680px) {
+  .own-answer header { padding-block:5px; }
+  .own-answer header .eyebrow { display:none; }
+  .own-answer .answer-context { margin:4px 0; }
+}

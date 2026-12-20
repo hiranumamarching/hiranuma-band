@@ -21,8 +21,8 @@
   const timeFields = BandPracticePlan.timeKeys;
   const protectedTimes = new Map(), practiceNotices = new Map(), practiceSlotDrafts = new Map();
   const today = new Date();
-  let monthId = window.WinterSample?.month || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-  let tab = window.WinterSample ? 'event' : 'plan', rosterTab = 'families', data, busy = false, monthDirty = false, rosterDirty = false, deadlineDraft, rosterDraft = [];
+  let monthId = window.WinterSample?.demoMonth || window.WinterSample?.month || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  let tab = window.WinterSample ? (window.WinterSample.returnTab==='home'?'event':window.WinterSample.returnTab) : 'plan', rosterTab = 'families', data, busy = false, monthDirty = false, rosterDirty = false, deadlineDraft, rosterDraft = [];
   const dutyKey = r => [r['予定ID'], r['役割'], r['区分']].join('|');
   const availabilityKey = r => [r['先生ID'], r['予定ID'], r['枠']].join('|');
   const proxyEditing = new Set();
@@ -234,6 +234,13 @@
     Object.values(dirty).forEach(set => set.clear()); monthDirty = false; rosterDirty = false; deadlineDraft = undefined;
     $('connection').hidden = true; $('workspace').hidden = false; render();
   }
+  const myFamilyLink=$('my-family-link');
+  if (myFamilyLink) myFamilyLink.addEventListener('click',()=>{
+    const url=new URL(myFamilyLink.href);
+    url.searchParams.set('month',monthId);
+    url.searchParams.set('back',document.documentElement.classList.contains('winter-at-home')?'home':tab);
+    myFamilyLink.href=url.href;
+  });
   function render() {
     $('workspace').classList.toggle('agenda-view', tab === 'plan' && !selectedPlan);
     $('operation-result').hidden = true;

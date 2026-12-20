@@ -1684,7 +1684,17 @@ function publishedCopy(raw) {
 }
 window.BandAPI={create(role){return{...(window.WinterSample && role==='a'?{saveReview}:{}),hasToken:true,endpoint:'架空データ・このブラウザー内保存',configure(){throw Error('プレビューから外部サービスへ接続できません。');},forget(){},async request(action,payload={}){
 let saved;try{saved=localStorage.getItem(KEY);if(saved)h=restore(saved);}catch(e){throw Error('端末内の保存データを読み取れません。初期状態へ戻す操作で復旧できます。');}
-const before=snapshot(h);const auth=role==='a'?{a:h.properties.get('ADMIN_TOKEN')}:role==='k'?{k:h.context.readTable_('m_households')[window.WinterSample?.household || 0]['招待トークン']}:{t:h.context.readTable_('m_teachers')[0]['招待トークン']};
+const before=snapshot(h);
+function previewParentToken() {
+  const rows=h.context.readTable_('m_households');
+  if (!window.WinterSample?.ownFamily) return rows[window.WinterSample?.household || 0]['招待トークン'];
+  const family=rows.filter(r=>r['家庭ID']==='H001').at(-1);
+  const guardian=h.context.readTable_('m_guardians').filter(r=>r['保護者ID']==='G001').at(-1);
+  if (!family || !h.context.asBoolean_(family['在籍']) || guardian?.['家庭ID']!=='H001' || !h.context.asBoolean_(guardian['在籍']))
+    throw Error('管理者の見本家庭が見つかりません。管理者に戻って名簿を確認してください。');
+  return family['招待トークン'];
+}
+const auth=role==='a'?{a:h.properties.get('ADMIN_TOKEN')}:role==='k'?{k:previewParentToken()}:{t:h.context.readTable_('m_teachers')[0]['招待トークン']};
 if(action==='save_parent_month'&&role==='k'){const sheet=h.sheets.get('duty_offers');for(const key of ['午前可否','午後可否'])if(!sheet.rows[0].includes(key))sheet.rows[0].push(key);}
 if(action==='admin_import_references' && role==='a'){
   h.properties.set('DUTY_GUIDE_SOURCE_SPREADSHEET_ID','preview-guide');
