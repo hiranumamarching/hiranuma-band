@@ -179,8 +179,8 @@
     await run(async () => {
       await saveChanges();
       const left = unpublished().length;
-      if (window.WinterSample && left) {
-        showResult('下書きを保存しました。'+(unpublished().some(revised) ? '変更前の内容を公開中です。' : '')+'「公開内容を確認」から今月の予定を公開できます。');
+      if (window.WinterSample && left && affected.length) {
+        showResult('下書きを保存しました。次は「'+$('go-publish').textContent+'」で対象を確認できます。');
         return;
       }
       showResult('保存しました。' + (left ? monthName() + 'の下書きは' + left + '件です。「公開内容を確認」で対象を確認できます。' : ''));
@@ -191,10 +191,11 @@
     const changed = hasChanges(), drafts = unpublished().length;
     const count = sessions().filter(s => !newSessionIds.has(s['予定ID'])).length;
     const live = window.WinterSample ? sessions().filter(sharedNow).length : count - drafts;
-    const revisions = window.WinterSample && sessions().some(revised);
+    const revisions = window.WinterSample ? unpublished().filter(revised).length : 0;
+    if (window.WinterSample) $('go-publish').textContent = Number(monthId.slice(-2))+'月分の公開内容を確認';
     $('month-title').textContent = monthName();
     $('save-state').textContent = (changed ? '未保存の変更あり\n' : '') + (!data.shared ? '公開状況を再確認' :
-      count ? '公開中 ' + live + '件' + (revisions ? ' ／ 未公開の変更 '+drafts+'件' : drafts ? ' ／ 下書き ' + drafts + '件' : '') : '保存済みの予定なし');
+      count ? '公開中 ' + live + '件' + (revisions ? '（うち変更未公開 '+revisions+'件）' : '') + (drafts>revisions ? (window.WinterSample?' ／ 新規下書き ':' ／ 下書き ') + (drafts-revisions) + '件' : '') : '保存済みの予定なし');
     $('workspace').classList.toggle('save-needed', changed);
     $('workspace').classList.toggle('event-view',tab === 'event');
 
@@ -1558,7 +1559,7 @@
         else delete data.reviews[id];
         draft.base = saved;
         reviewDrafts.delete(id);
-        status.textContent = saved ? '保存済み' : '記入なし';
+        status.textContent = saved ? 'このブラウザーに保存済み' : '記入なし';
         status.className = 'success';
         retry.hidden = true;
       } catch (error) {
@@ -1568,7 +1569,7 @@
         retry.hidden = false;
       }
     }
-    status.textContent = draft.base ? '保存済み' : '記入なし';
+    status.textContent = draft.base ? 'このブラウザーに保存済み' : '記入なし';
     if (reviewDrafts.has(id)) save();
     for (const [key,label,hint] of fields) {
       const wrap = el('label',label);
@@ -1783,7 +1784,7 @@
         body.append(more);
       }
     }
-    const revisionNote = el('p','変更は未公開です。保護者には前回の内容を表示中です。','revision-note');
+    const revisionNote = el('p','保護者には前回の内容を表示中です。変更を反映するには再公開してください。','revision-note');
     revisionNote.hidden = !revised(session);
     const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout, view === 'stage' ? 'mc' : view === 'layout' ? 'layout' : 'day'), undefined, 'child-open');
     function draw() {
@@ -1849,7 +1850,7 @@
           else draw();
         });
         const insert = el('div',undefined,'event-actions');
-        if (current['種別']==='MC') insert.append(el('p','一覧に戻っても入力は残ります。保存は画面上部の「下書きを保存」から。','muted'));
+        if (current['種別']==='MC') insert.append(el('p','一覧に戻っても入力は残ります。画面上部の「下書きを保存」で全タブの変更をまとめて保存します。','muted'));
         addButtons(insert,current);
         body.append(editor,insert);
       } else drawList(items);
@@ -2135,7 +2136,14 @@
     else if (!drafts.length) card.append(el('p','全' + all.length + '件を公開中です。','success'));
     else {
       card.append(el('p',window.WinterSample ? '未公開の変更は'+drafts.length+'件です。今月の全'+all.length+'件をまとめて公開します。' : '下書き ' + drafts.length + '件を含む全' + all.length + '件が共有日程に表示されます。'));
-      for (const s of drafts) card.append(button(sessionLabel(s) + (revised(s) ? '　変更は未公開' : '') + '　編集 ›',() => editSession(s, 'edit'),undefined,'draft-link'));
+      if (window.WinterSample) {
+        const deadline = currentMonth()?.['保護者入力締切'];
+        card.append(el('p','出欠の締切　'+(deadline || '設定なし')),
+          button('締切を設定する',()=>{ tab='deadline'; render(); $('tabs').scrollIntoView(); }));
+        card.append(el('h3','公開する予定'));
+        for (const s of all.filter(s=>!drafts.includes(s))) card.append(el('p',sessionLabel(s)+'　変更なし','muted'));
+      }
+      for (const s of drafts) card.append(button(sessionLabel(s) + (revised(s) ? '　前回版を差し替え' : window.WinterSample ? '　新規公開' : '') + '　編集 ›',() => editSession(s, 'edit'),undefined,'draft-link'));
     }
     if (items.length) {
       card.append(el('h3','公開するには次の項目を設定してください'));
@@ -2143,7 +2151,7 @@
       items.forEach(item => list.append(el('li',item))); card.append(list);
     }
     if (data.shared && drafts.length && !hasChanges()) {
-      const publish = button(window.WinterSample ? 'この月を公開する' : '公開する予定を確認',async () => {
+      const publish = button(window.WinterSample ? Number(monthId.slice(-2))+'月の全'+all.length+'件を公開する' : '公開する予定を確認',async () => {
         if (!await askAction(monthName() + 'を公開しますか？',
           [(window.WinterSample && drafts.some(revised) ? '変更前の内容が新しい内容に切り替わります。' : '')+'この月の全' + all.length + '件が対象です。以下の下書き' + drafts.length + '件も共有日程に表示されます。'],
           drafts.map(sessionLabel),'全' + all.length + '件を公開')) return;
@@ -2205,5 +2213,5 @@
   window.addEventListener('beforeunload', e => { if (hasChanges() || reviewDrafts.size) { e.preventDefault(); e.returnValue = ''; } });
   if (!api.hasToken) message('管理者の招待URL（admin.html?a=…）から開いてください。', true);
   else if (!api.endpoint) { $('connection').hidden = false; message('初回の接続先を設定してください。'); }
-  else run(load, '読み込みました。');
+  else run(load, window.WinterSample ? '' : '読み込みました。');
 })();

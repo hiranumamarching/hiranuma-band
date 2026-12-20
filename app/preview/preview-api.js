@@ -437,7 +437,7 @@ function parentBootstrap_(auth) {
     sessions: sessions,
     layouts: publicLayouts_(sessions),
     daySchedule: publicDaySchedule_(sessions),
-    events: publicEventNames_(sessions),
+    events: publicEventNames_(sessions, Boolean(window.WinterSample)),
     inputSessions: inputSessions,
     attendance: ownAttendance,
     dutyOffers: ownDutyOffers,
@@ -1163,10 +1163,12 @@ function sharedSchedule_() {
   return { sessions: sessions, layouts: publicLayouts_(sessions), daySchedule: publicDaySchedule_(sessions), events: publicEventNames_(sessions), dutyAssignments: publicDutyAssignments_(sessions), attendanceCounts: attendanceCounts_(sessions), places: placesForReferences_(sessions, publicDaySchedule_(sessions)), teachers: publicTeachers_() };
 }
 
-function publicEventNames_(sessions) {
+function publicEventNames_(sessions, includeVenue) {
   const sessionIds = new Set(sessions.filter(function(row) { return row['種別'] === '本番' && row['確定状態'] === '公開'; }).map(function(row) { return row['予定ID']; }));
   return latestRows_(readTable_('events'), function(row) { return row['予定ID']; }).filter(function(row) { return sessionIds.has(row['予定ID']); }).map(function(row) {
-    return { '予定ID': row['予定ID'], '本番名': row['本番名'] };
+    const event = { '予定ID': row['予定ID'], '本番名': row['本番名'] };
+    if (includeVenue) event['会場'] = row['会場'];
+    return event;
   });
 }
 

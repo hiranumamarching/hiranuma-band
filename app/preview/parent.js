@@ -156,8 +156,13 @@
     const group=el('section',undefined,'family-person');
     group.append(el('h3','誰の出番を見る？'));
     const children = new Set(data.members.map(m=>m['子どもID']));
-    const order=[...people].sort(([a],[b])=>Number(children.has(b))-Number(children.has(a)));
-    group.append(pills(order.map(([id,label])=>[id,label.replace('子ども：','').replace('保護者：保護者','保護者')]),person,id=>{state.cardPerson=id;render();},'個人カードの対象'));
+    for (const [child,category] of [[true,'子ども'],[false,'保護者']]) {
+      const choices = [...people].filter(([id])=>children.has(id)===child)
+        .map(([id,label])=>[id,label.replace(/^(子ども|保護者)：/,'')]);
+      if (!choices.length) continue;
+      group.append(el('strong',category,'person-category'),
+        pills(choices,person,id=>{state.cardPerson=id;render();},category+'の出番'));
+    }
     panel.append(group);
     if (member) {
       const print = button(name+'さんの分を印刷',()=>printMemberCard(data,session,event,member,print),undefined,'primary fp-open');
@@ -185,7 +190,7 @@
     }
     if(tasks.childElementCount===1) tasks.append(el('p','担当はまだ登録されていません。'));
     const sample=el('div');
-    const script = spoken.length ? fold(sections,'自分のMC台本',spoken.length+'件') : null;
+    const script = spoken.length ? fold(sections,name+'さんのMC台本',spoken.length+'件') : null;
     winterCueCard(script,data,name+'さん',sample);
     const maps=fold(sections,'楽器・配置図','全'+stage.filter(t=>t.kind==='曲').length+'曲');
     maps.append(window.WinterSample.songBoard(stage,data.layouts,person));
@@ -285,17 +290,25 @@
     if (window.WinterSample && required.length) panel.append(el('p','お子さんごとに出欠を、保護者は家庭で当番ができる時間を回答してください。','muted'));
     if (required.length) panel.append(tools);
     if (window.WinterSample && !upcoming.length) {
-      panel.append(el('p','この月に今後の予定はありません。以前の回答は「過去の予定」で確認できます。','muted'));
+      panel.append(el('p','過去の回答は下の「過去の予定」で確認できます。','muted'));
       if (past.some(s=>s['種別']==='本番')) panel.append(button('本番の出番・印刷を見る',()=>switchTab('card')));
     }
+    const cards = new Map();
+    const nextOpen = () => required.find(s=>!progress(s).complete);
+    const jump = button('未回答の日へ',()=>{
+      const card = cards.get(nextOpen());
+      if (card) { card.tabIndex=-1; card.focus({preventScroll:true}); card.scrollIntoView({block:'start'}); }
+    });
+    if (window.WinterSample && required.length>1) panel.append(jump);
     function update() {
+      jump.hidden = !nextOpen();
       const done = required.filter(s=>progress(s).complete).length;
-      count.textContent = required.length ? '今日以降　入力済み '+done+' / '+required.length+'日' : window.WinterSample ? '回答が必要な予定なし' : '今日以降の回答なし';
+      count.textContent = required.length ? '今日以降　入力済み '+done+' / '+required.length+'日' : window.WinterSample ? 'この月は今日以降の回答対象なし' : '今日以降の回答なし';
       count.className = done===required.length?'success':'pending';
       bulk.disabled = state.busy || !required.some(s=>members().some(m=>!completeAttendance(m['子どもID'],s)));
     }
     update();
-    upcoming.forEach(s=>panel.append(sessionEditor(s,update)));
+    upcoming.forEach(s=>{ const card=sessionEditor(s,update); cards.set(s,card); panel.append(card); });
     if (past.length) {
       const history = el('details',undefined,'previous-days');
       history.open = showPast;
@@ -305,7 +318,7 @@
         if (window.WinterSample && !upcoming.length) bar.hidden = !showPast && !hasUnsavedAnswers();
       });
       history.append(el('summary','過去の予定（'+past.length+'日）'));
-      past.forEach(s=>history.append(sessionEditor(s,update)));
+      past.forEach(s=>history.append(sessionEditor(s,update,Boolean(window.WinterSample))));
       panel.append(history);
     }
     const bar = el('div',undefined,'save-bar parent-save-bar');
@@ -316,9 +329,9 @@
     bar.append(saveFeedbackNode,saveButton);
     bar.hidden = Boolean(window.WinterSample && !upcoming.length && !showPast && !hasUnsavedAnswers());
     panel.append(bar);
-    setSaveFeedback(state.saveFeedback.kind,state.saveFeedback.text || '途中でも保存できます');
+    setSaveFeedback(state.saveFeedback.kind,state.saveFeedback.text || (window.WinterSample ? '回答を選ぶと途中でも保存できます' : '途中でも保存できます'));
   }
-  function sessionEditor(s,update) {
+  function sessionEditor(s,update,past=false) {
     const sid = s['予定ID'], event = s['種別']==='本番';
     const day = dateLabel(s['日付']);
     const info = event && state.data.events.find(e=>e['予定ID']===sid);
@@ -337,7 +350,7 @@
     const table = el('table',undefined,'responses');
     table.setAttribute('aria-label',day+'の出欠と当番');
     const header = table.createTHead().insertRow();
-    header.append(el('th','出欠'));
+    header.append(el('th',window.WinterSample?'子どもの出欠':'出欠'));
     if (event) {
       const full = el('th','終日');
       full.colSpan = 2;
@@ -358,8 +371,8 @@
     const copy = members().length>1 ? button('兄弟の未回答に反映',()=>fill([s],true),undefined,'text-link') : null;
     function refresh() {
       const done = progress(s).complete;
-      status.textContent = done?'✓ 入力済み':'未回答あり';
-      status.className = done?'success':'pending';
+      status.textContent = done?'✓ 入力済み':past?'過去の未回答':'未回答あり';
+      status.className = done?'success':past?'muted':'pending';
       if (copy) copy.disabled = state.busy || !childSlots(s).some(([k])=>
         typeof attendanceValue(members()[0]['子どもID'],sid)[k]==='boolean' &&
         members().slice(1).some(m=>attendanceValue(m['子どもID'],sid)[k]===undefined));
@@ -372,7 +385,7 @@
     notes.append(noteSummary);
     function row(member) {
       const mid = member?.['子どもID'];
-      const name = member?member['氏名']:'保護者当番';
+      const name = member?member['氏名']:window.WinterSample && event?'当番の可否':'保護者当番';
       const read = ()=>member?attendanceValue(mid,sid):offerValue(state.guardianId,sid);
       const write = patch=>member?markAttendance(mid,sid,patch):markOffer(state.guardianId,sid,patch);
       const tr = body.insertRow();
@@ -380,7 +393,7 @@
       if (!member) { tr.className='family-duty'; heading.append(el('small','家庭で回答')); }
       if (!member && event) {
         const timing = el('tr');
-        timing.append(el('th','当番可否'), el('th','午前'), el('th','午後'));
+        timing.append(el('th',window.WinterSample?'保護者の当番':'当番可否'), el('th','午前'), el('th','午後'));
         body.insertBefore(timing,tr);
       }
       tr.append(heading);
@@ -518,7 +531,7 @@
     const escape = e => { if (e.key === 'Escape') close(); };
     const print = button('印刷・PDF保存', () => window.print(), undefined, 'primary');
     controls.append(button('‹ 戻る', close), print);
-    root.append(controls, options);
+    root.append(controls, el('strong',name+'さんの分 ｜ 印刷する項目を選べます','fp-target'), options);
     function section(title) {
       const part = el('article', undefined, 'fp-sheet');
       const input = el('input');
@@ -570,8 +583,8 @@
     }
     const spoken = mcs.filter(speaks);
     if (spoken.length) {
-      const script = section('自分のMC');
-      heading(script, '自分のMC台本');
+      const script = section('MC台本');
+      heading(script, name+'さんのMC台本');
       for (const t of spoken) {
         const part = el('section', undefined, 'fp-cue');
         const i = stage.indexOf(t);

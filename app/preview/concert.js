@@ -308,7 +308,7 @@
     controls.append(prev,picker,next);
     const display=node('div');
     if (editor) {
-      const open=node('button','base-open','基本配置を編集（全曲共通）');
+      const open=node('button','base-open','楽器の位置を編集（全曲共通）');
       open.type='button';
       const result=node('p','muted');
       result.setAttribute('role','status');
@@ -321,9 +321,11 @@
           return true;
         }
       });
-      section.append(node('p','muted','楽器の位置は全曲共通です。担当者を変えるには、曲を選んで図の楽器をタップします。'),open,result);
+      section.append(open,result);
     }
-    section.append(node('h2','','曲ごとの立ち位置'),controls,display);
+    section.append(node('h2','',editor?'担当者を変更（選んだ曲だけ）':'曲ごとの立ち位置'),controls);
+    if (editor) section.append(node('p','muted','図の楽器をタップすると担当者を変更できます。'));
+    section.append(display);
     const foot=node('details','family-notes');
     foot.append(node('summary','','元の楽器配置と見比べる'),stageMap());
     section.append(node('small','muted','下が客席です。楽器の位置は全曲共通で、担当は曲ごとに変わります。'),foot);

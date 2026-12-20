@@ -112,3 +112,7 @@
   .winter-menu #tabs:focus { outline:none; }
 }
 @media print { .winter-bottom { display:none !important; } }
+.family-person .person-category { display:block; margin:6px 0 3px; font-size:.85rem; color:var(--navy); }
+.fp-target { display:block; margin:8px 0; overflow-wrap:anywhere; }
+.winter-menu .family-day { scroll-margin-top:76px; }
+@media print { .fp-target { display:none; } }
