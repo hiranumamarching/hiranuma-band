@@ -1235,6 +1235,90 @@
     return event;
   }
   const selectedEvents = new Map();
+  function openHandout(session, event, timeline, trigger) {
+    const page = el('section', undefined, 'child-print');
+    const bar = el('div', undefined, 'child-controls');
+    const sheet = el('article', undefined, 'child-sheet');
+    const top = window.scrollY;
+    const close = () => {
+      page.remove();
+      document.body.classList.remove('printing-children');
+      document.removeEventListener('keydown', escape);
+      trigger.focus({preventScroll:true});
+      window.scrollTo(0, top);
+    };
+    const escape = e => { if (e.key === 'Escape') close(); };
+    const back = button('‹ 戻る', close);
+    bar.append(back, button('印刷・PDF保存', () => {
+      document.activeElement.blur();
+      window.print();
+    }, undefined, 'primary'));
+    const note = el('p', '配る前に内容を確認してください。各行の内容をタップして直せます。変更はこの用紙だけに反映され、戻ると消えます。', 'child-note');
+    const editable = (value, label) => {
+      const span = el('span', value || '未定');
+      span.contentEditable = 'plaintext-only';
+      span.setAttribute('aria-label', label);
+      return span;
+    };
+    const head = el('div', undefined, 'child-head');
+    head.append(el('strong', '平沼マーチングバンド'), el('span', '名前　　　　　　　　　　　'));
+    sheet.append(head, el('h1', event['本番名'] || '本番の流れ'));
+    const date = session['日付'];
+    const when = date ? date.replace(/^(\d+)-(\d+)-(\d+)$/, (_,y,m,d) =>
+      y+'年'+Number(m)+'月'+Number(d)+'日（'+'日月火水木金土'[new Date(y,m-1,d).getDay()]+'）') : '日付未定';
+    sheet.append(el('div', when+'　'+(event['会場'] || '会場未定')));
+    function row(parent, key, value, extra='') {
+      const line = el('div', undefined, 'child-row '+extra);
+      line.append(el('strong', key), editable(value, key+'の内容'));
+      parent.append(line);
+      return line;
+    }
+    const info = el('div', undefined, 'child-info');
+    row(info, '集合', (session['集合'] || '時間未定')+'　'+placeName(session['場所ID']));
+    row(info, '服装', event['衣装']);
+    row(info, '持ち物', event['子どもの持ち物']);
+    sheet.append(info);
+    const items = timeline.filter(t => t['有効'] !== false && t['日区分'] !== '前日');
+    const guardians = new Set(data.masters.guardians.map(g => g['保護者ID']));
+    const allDay = items.filter(t => t.scope !== 'ステージ進行');
+    const day = allDay.filter(t => {
+      const ids = teacherIds(t['担当']);
+      return !ids.length || !ids.every(id => guardians.has(id));
+    });
+    const skipped = allDay.length - day.length;
+    for (const [key, label] of [['開始','演奏開始'],['終了','演奏終了'],['解散','解散']]) {
+      if (session[key] && !day.some(t => t['時刻'] === session[key] && t['内容']?.includes(key))) {
+        day.push({'時刻':session[key], '内容':label});
+      }
+    }
+    day.sort(BandShared.compareTimeline);
+    const stage = items.filter(t => t.scope === 'ステージ進行').map(stageDisplay).sort(BandShared.stageOrder);
+    sheet.append(el('h2', '当日の流れ'));
+    for (const t of day) {
+      const place = BandShared.timelinePlace(t, data.masters.places);
+      const title = t['内容'] === '子どもを引率して会場へ移動' ? 'みんなで会場へ移動' : t['内容'];
+      row(sheet, t['時刻'] || '未定', [title, place].filter(Boolean).join('　／　'));
+    }
+    if (skipped) note.prepend('保護者だけが担当する予定を'+skipped+'件省いています。');
+    if (!day.length) row(sheet, '予定', '未定');
+    const times = ['開始','終了','解散'].map(k => k+' '+(session[k] || '未定')).join('　');
+    sheet.append(el('div', times, 'child-times'), el('h2', 'ステージの順番'));
+    let number = 0;
+    for (const item of stage) {
+      const song = item.kind === '曲';
+      const mc = item.kind === 'MC';
+      const cue = mc && window.WinterSample.mcLines.find(c => c.text === item.title);
+      row(sheet, song ? (++number)+'曲目' : item.kind, mc ? cue?.label || 'お話' : item.title, song ? 'child-song' : 'child-cue');
+    }
+    if (!stage.length) row(sheet, '曲順', '未定');
+    page.append(bar, note, sheet);
+    document.body.append(page);
+    document.body.classList.add('printing-children');
+    document.addEventListener('keydown', escape);
+    window.scrollTo(0, 0);
+    back.focus({preventScroll:true});
+  }
+
   function renderEvent() {
     if (!requireMonth()) return;
     const panel = $('panel'); const candidates = eventSessions();
@@ -1551,7 +1635,9 @@
         body.append(more);
       }
     }
+    const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout), undefined, 'child-open');
     function draw() {
+      handout.hidden = !window.WinterSample || view !== 'day' || reordering || selectedTimelineItems.has(sessionId);
       tabsBox.replaceChildren(pills([['day','当日の流れ'],['stage','曲・MC'],['layout','配置図']],view,id=>{
         view=id; eventViews.set(sessionId,id); select(null);
       },'本番画面の切替'));
@@ -1614,7 +1700,7 @@
       updateSaveState();
     }
     toolbar.append(tabsBox);
-    wrap.append(toolbar,times,basic,actions,status,body);
+    wrap.append(toolbar,times,handout,basic,actions,status,body);
     draw();
     return wrap;
   }

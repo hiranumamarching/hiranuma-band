@@ -267,3 +267,34 @@
 @media (max-width:350px) {
   .winter-tab small { letter-spacing:-.08em; }
 }
+
+/* 子ども用プリント */
+.child-open { width:100%; color:var(--navy); font-weight:bold; margin-bottom:8px; }
+.printing-children > :not(.child-print) { display:none !important; }
+.child-print { max-width:760px; margin:auto; padding:0 10px 24px; }
+.child-controls { position:sticky; top:0; display:flex; justify-content:space-between; padding:8px 0; background:var(--bg); }
+.child-note { font-size:.9rem; margin:6px 0 14px; }
+.child-sheet { background:white; padding:16px; color:#141b32; line-height:1.45; overflow-wrap:anywhere; }
+.child-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; font-size:.88em; }
+.child-head span { border-bottom:1px solid; white-space:pre; }
+.child-sheet h1 { margin:12px 0 4px; line-height:1.25; font-size:1.45em; }
+.child-sheet h2 { border-bottom:2px solid; margin:14px 0 0; padding:0 0 4px; font-size:1.22em; break-after:avoid; }
+.child-info { margin-top:12px; border:1.5px solid; padding:4px 10px; break-inside:avoid; }
+.child-row { display:grid; grid-template-columns:4.3em 1fr; border-bottom:1px solid #b5bdca; padding:4px 0; break-inside:avoid; }
+.child-row span { white-space:pre-wrap; min-width:0; }
+.child-info .child-row:last-child { border:none; }
+.child-times { margin-top:8px; font-weight:bold; }
+.child-song { font-weight:bold; }
+.child-cue { font-size:.9em; padding-left:6px; }
+@media screen {
+  .child-sheet [contenteditable]:focus { outline:2px solid var(--navy); background:#fff9da; }
+}
+@media print {
+  @page { size:A4 portrait; margin:12mm; }
+  html:has(.printing-children), body.printing-children { background:white; padding:0; margin:0; }
+  .child-print, .child-sheet { margin:0; padding:0; max-width:none; }
+  .child-controls, .child-note { display:none; }
+  .child-sheet { font-size:13pt; line-height:1.35; color:black; }
+  .child-row { padding:3px 0; }
+  .child-cue { padding:2px 0; }
+}
