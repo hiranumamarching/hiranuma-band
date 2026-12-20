@@ -478,6 +478,18 @@ function parentCard_(auth, sessionId) {
   };
 }
 
+// Teacher view only receives public concert material, never the admin review.
+function teacherPerformances_() {
+  const shows = publishedSessions_().filter(s => s['種別'] === '本番');
+  const ids = new Set(shows.map(s => s['予定ID']));
+  const daySchedule = publicDaySchedule_(shows);
+  const stageItems = latestRows_(readTable_('timeline_items'), row => row['項目ID'])
+    .filter(row => ids.has(row['予定ID']) && asBoolean_(row['有効']) && row.scope === 'ステージ進行')
+    .sort(compareStage_).map(row => publicStage_(row, {}));
+  return { events: publicEventNames_(shows, true), layouts: publicLayouts_(shows),
+    daySchedule, stageItems, places: placesForReferences_(shows, daySchedule) };
+}
+
 function teacherBootstrap_(auth) {
   const months = latestRows_(readTable_('months'), function(row) { return row['月ID']; });
   const monthMap = indexBy_(months, '月ID');
@@ -489,6 +501,7 @@ function teacherBootstrap_(auth) {
   }).filter(function(row) { return row['先生ID'] === auth.teacher['先生ID']; });
   return {
     teacher: withoutKeys_(auth.teacher, ['招待トークン']),
+    performances: teacherPerformances_(),
     months: months,
     sessions: sessions,
     places: placesForReferences_(sessions),
@@ -1687,9 +1700,9 @@ const request={...payload,...auth,action};
 const saveBase=window.WinterSample && role==='a' && action==='admin_save_layouts' && payload.winterBase;
 delete request.winterBase;
 const readPublic = window.WinterSample && h.properties.has(publishedKey) &&
-  ['parent_bootstrap','parent_card','admin_bootstrap'].includes(action);
+  ['parent_bootstrap','parent_card','admin_bootstrap','teacher_bootstrap'].includes(action);
 const visible = readPublic ? publishedCopy(before) : h;
-const result=(role === 'k' ? visible : h).post(request);if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
+const result=(role === 'k' || role === 't' ? visible : h).post(request);if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
 if (window.WinterSample && role==='a' && action==='admin_bootstrap') {
   if (readPublic) result.data.shared = visible.admin('admin_bootstrap').shared;
   result.data.reviews = Object.create(null);
@@ -1700,8 +1713,8 @@ if (window.WinterSample && role==='a' && action==='admin_bootstrap') {
 }
 if (window.WinterSample && role==='a' && action !== 'admin_bootstrap') trackPublished(before);
 if(saveBase) h.properties.set('WINTER_STAGE',JSON.stringify(saveBase));
-if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card'].includes(action))
-  window.WinterSample.loadBase((role === 'k' ? visible : h).properties.get('WINTER_STAGE'));
+if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action))
+  window.WinterSample.loadBase((role === 'k' || role === 't' ? visible : h).properties.get('WINTER_STAGE'));
 if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
 if(result.data.invites)result.data.invites={households:[],teachers:[]};return result.data;
 }};}};

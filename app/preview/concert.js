@@ -2,7 +2,11 @@
 // Standalone, fictitious rehearsal data. No imports, network, or production identifiers.
 (() => {
   const params = new URLSearchParams(location.search);
-  if (params.get('sample') !== 'winter') return;
+  const teacher=location.pathname.endsWith('teacher.html');
+  if (params.get('sample') !== 'winter') {
+    if (teacher) document.addEventListener('DOMContentLoaded',()=>bottomMenu(false));
+    return;
+  }
   const month = '2026-12', id = 'WINTER-SHOW';
   const member = n => 'M' + String(n).padStart(3,'0');
   const mcLines = [
@@ -398,17 +402,21 @@
       music:'M9 17V6l11-3v11M9 9l11-3M9 17a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0M20 14a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0',
       manage:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7ZM14 10h4v4h-4ZM7 16h4v4H7Z'
     };
-    const links=admin ? [['予定・当番','date'],['本番準備','music'],['管理','manage']] :
+    const links=teacher ? [['参加可否','answer'],['予定確認','date'],['本番','music']] : admin ? [['予定・当番','date'],['本番準備','music'],['管理','manage']] :
       [['出欠回答','answer'],['予定','date'],['本番','music']];
     // Keep the active view mounted so returning home never clears an edit.
     const home=node('section','winter-home');
     home.hidden=true;
-    const heading=node('h1','',admin?'管理者ホーム':'保護者ホーム');
+    const heading=node('h1','',teacher?'先生ホーム':admin?'管理者ホーム':'保護者ホーム');
     heading.tabIndex=-1;
     const resume=node('button','home-resume','未保存の入力があります。元の画面に戻る');
     resume.type='button';
     home.append(heading,resume);
-    const choices=admin ? [
+    const choices=teacher ? [
+      ['📝','参加可否','練習に参加できる日を午前・午後で回答'],
+      ['📅','予定確認','練習日・時間・場所と公開状況'],
+      ['🎺','本番','当日の流れ・曲順・MC・配置図']
+    ] : admin ? [
       ['📅','予定・当番','練習日を追加する・当番を決める'],
       ['🎺','本番準備','当日の流れ・MC・配置図・振り返り'],
       ['⚙️','管理・設定','名簿・締切・日程の公開']
@@ -435,7 +443,7 @@
       home.hidden=Boolean(index);
       document.documentElement.classList.toggle('winter-at-home',!index);
       if (!index) {
-        resume.hidden=admin ? !workspace.matches('.save-needed') && !workspace.querySelector('.review-state .error') :
+        resume.hidden=teacher ? !workspace.classList.contains('teacher-dirty') : admin ? !workspace.matches('.save-needed') && !workspace.querySelector('.review-state .error') :
           !workspace.querySelector('#save-answers:enabled') && !document.querySelector('#parent-save-feedback.error');
         heading.focus({preventScroll:true});
       } else if (!restore) {
@@ -444,7 +452,8 @@
       sync();
       window.scrollTo(0,restore?lastScroll:0);
     }
-    resume.onclick=()=>navigate(-1,true);
+    if (teacher) resume.textContent='未保存の回答があります。参加可否に戻る';
+    resume.onclick=()=>teacher ? navigate(1) : navigate(-1,true);
     const svgNS='http://www.w3.org/2000/svg';
     [['ホーム','home'],...links].forEach(([label,icon],index)=>{
       const b=node('button');
@@ -468,7 +477,7 @@
     new MutationObserver(sync).observe(tabs,{childList:true,subtree:true,attributeFilter:['aria-pressed']});
     workspace.append(menu);
     document.documentElement.classList.add('winter-menu');
-    sync();
+    if (teacher) navigate(0); else sync();
   }
   window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
@@ -483,7 +492,7 @@
     banner.append(link);
     document.querySelector('main').prepend(banner);
     document.querySelectorAll('a[href]').forEach(a=>{
-      if (a!==link && /\/(admin|parent)\.html$/.test(a.pathname)) a.search='?sample=winter&view=layout';
+      if (a!==link && /\/(admin|parent|teacher)\.html$/.test(a.pathname)) a.search=a.pathname.endsWith('teacher.html')?'?sample=winter&v=t3':'?sample=winter&view=layout';
     });
   });
 })();
