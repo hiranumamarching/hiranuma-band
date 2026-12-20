@@ -1611,7 +1611,7 @@ return {projectTimelinePlace_,setupBandDatabase,ensureSheet_,seedDemoData_,appen
 
 const KEY=window.WinterSample?'hiranuma.preview.winter.v1':'hiranuma.preview.20261024.v1';
 const snapshot=h=>JSON.stringify({version:1,sheets:[...h.sheets].map(([name,s])=>[name,s.rows]),properties:[...h.properties]});
-function restore(text){const saved=JSON.parse(text);if(saved.version!==1)throw Error('プレビュー保存形式が違います');const h=createHarness();for(const [name,rows] of saved.sheets)h.spreadsheet.insertSheet(name).rows=rows;for(const [k,v] of saved.properties)h.properties.set(k,v);useDemoNames(h);window.WinterSample?.expandCaptions(h);return h;}
+function restore(text){const saved=JSON.parse(text);if(saved.version!==1)throw Error('プレビュー保存形式が違います');const h=createHarness();for(const [name,rows] of saved.sheets)h.spreadsheet.insertSheet(name).rows=rows;for(const [k,v] of saved.properties)h.properties.set(k,v);useDemoNames(h);window.WinterSample?.expandCaptions(h);window.WinterSample?.addPractices(h);return h;}
 function initial(){const h=createHarness();h.context.setupBandDatabase();if(window.WinterSample)return window.WinterSample.seed(h);const now=new Date(),month=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 if(month!=='2026-09')h.admin('admin_create_month',{monthId:month,generateSaturdays:true});
 const sample=h.admin('admin_bootstrap').sessions[0];const id='PREVIEW-EVENT';const event={...sample,'予定ID':id,'月ID':month,'日付':month+'-24','種別':'本番','集合':'','開始':'','終了':'','解散':'','実施有無_am':'実施',staffing_am:'未定','担当先生ID_am':'','実施有無_pm':'なし',staffing_pm:'','担当先生ID_pm':'','備考':'架空の本番です。集合・時刻は未定。'};

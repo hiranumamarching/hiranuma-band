@@ -3,7 +3,6 @@
 (() => {
   const params = new URLSearchParams(location.search);
   const teacher=location.pathname.endsWith('teacher.html');
-  const winter=params.get('sample')==='winter';
   const roles=node('nav','preview-roles');
   roles.setAttribute('aria-label','テスト版の役割切り替え');
   for (const [role,name] of [['admin','管理者'],['parent','保護者'],['teacher','先生']]) {
@@ -13,21 +12,14 @@
     if (active) item.setAttribute('aria-current','page');
     else {
       const query=new URLSearchParams();
-      if (winter) {
-        query.set('sample','winter');
-        const person=params.get('person');
-        if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
-      }
-      query.set('v','roles1');
+      const person=params.get('person');
+      if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
+      query.set('v','unified1');
       item.href=file+'?'+query;
     }
     roles.append(item);
   }
   document.body.prepend(roles);
-  if (!winter) {
-    if (teacher) document.addEventListener('DOMContentLoaded',()=>bottomMenu(false));
-    return;
-  }
   const month = '2026-12', id = 'WINTER-SHOW';
   const member = n => 'M' + String(n).padStart(3,'0');
   const mcLines = [
@@ -75,6 +67,27 @@
     add(triangle,'トライアングル',82,11);
     return {id:'WIN-L'+index,sessionId:id,name,items,active:true,
       notes:'仮配置です。下が客席。楽器の番号と立ち位置は確認用です。'};
+  }
+  // Seed only missing Saturdays. Never publish an existing draft or recreate a deleted date.
+  function addPractices(h) {
+    const marker='DEMO_DEC_PRACTICES_V1';
+    if (h.properties.has(marker)) return;
+    const db=h.context;
+    const existing=db.readTable_('sessions');
+    const taken=new Set(existing.map(s=>s['日付']));
+    const ids=new Set(existing.map(s=>s['予定ID']));
+    const published=db.publishedMonths_().some(m=>m['月ID']===month);
+    const defaults=db.createSaturdaySessions_(month,'')[0];
+    const additions=[];
+    // December 19 is reserved for the concert, including when it is rescheduled.
+    for (const day of ['05','12','26']) {
+      const date=month+'-'+day;
+      const key='S'+date.replace(/-/g,'');
+      if (taken.has(date) || ids.has(key)) continue;
+      additions.push({...defaults,'予定ID':key,'日付':date,'確定状態':published?'公開':'下書き'});
+    }
+    db.appendObjects_('sessions',additions);
+    h.properties.set(marker,'1');
   }
   function seed(h) {
     h.admin('admin_create_month',{monthId:month,generateSaturdays:false});
@@ -129,6 +142,7 @@
     mc(1,'アンコールの紹介',[3,6]);
     song(6,'木琴とグロッケンの担当交代');
     h.admin('admin_save_timeline_items',{records});
+    addPractices(h);
     h.admin('admin_publish_month',{monthId:month});
     return h;
   }
@@ -503,12 +517,12 @@
     new MutationObserver(sync).observe(tabs,{childList:true,subtree:true,attributeFilter:['aria-pressed']});
     workspace.append(menu);
     document.documentElement.classList.add('winter-menu');
-    if (teacher) navigate(0); else sync();
+    if (teacher || params.get('view')==='home') navigate(0); else sync();
   }
-  window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
+  window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const notice=document.querySelector('.demo > summary, .preview-notice > summary');
-    if (notice) notice.textContent='冬の見本・架空データ（端末内保存）';
+    if (notice) notice.textContent='練習・本番の見本（端末内保存）';
     bottomMenu(location.pathname.endsWith('admin.html'));
   });
 })();
