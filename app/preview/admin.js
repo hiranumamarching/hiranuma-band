@@ -2146,7 +2146,7 @@
       if (window.WinterSample) {
         const deadline = currentMonth()?.['保護者入力締切'];
         card.append(el('p','出欠の締切　'+(deadline || '設定なし')),
-          button('締切を設定する',()=>{ tab='deadline'; render(); $('tabs').scrollIntoView(); }));
+          button('締切を設定する',()=>{ tab='deadline'; render(); $('panel').scrollIntoView(); }));
         card.append(el('h3','公開する予定'));
         for (const s of all.filter(s=>!drafts.includes(s))) card.append(el('p',sessionLabel(s)+'　変更なし','muted'));
       }
@@ -2212,7 +2212,7 @@
     // 保存と公開は別操作。保存後に最新の下書きを一度読み直す。
     await load();
   }
-  $('go-publish').addEventListener('click', () => { selectedPlan = null; tab = 'publish'; render(); $('tabs').scrollIntoView(); });
+  $('go-publish').addEventListener('click', () => { selectedPlan = null; tab = 'publish'; render(); $('panel').scrollIntoView(); });
   $('save').addEventListener('click', requestSave);
   $('reload').addEventListener('click', () => { if (!hasChanges() || confirm('未保存の変更を破棄して再読み込みしますか？')) run(load, '最新の状態を読み込みました。'); });
   $('forget').addEventListener('click', () => { if (!hasChanges() || confirm('未保存の変更を破棄して認証を解除しますか？')) { api.forget(); data = undefined; $('panel').replaceChildren(); $('workspace').hidden = true; message('認証を解除しました。再度利用するには管理者の招待URLから開いてください。'); } });
@@ -2221,4 +2221,9 @@
   if (!api.hasToken) message('管理者の招待URL（admin.html?a=…）から開いてください。', true);
   else if (!api.endpoint) { $('connection').hidden = false; message('初回の接続先を設定してください。'); }
   else run(load, window.WinterSample ? '' : '読み込みました。');
+  if (window.WinterSample) window.WinterSample.openDeadline=()=>{ tab="deadline"; render(); };
+  if (window.WinterSample) window.WinterSample.homeData=()=>({
+    monthId, data, sessions:data.sessions.filter(s=>s['月ID']===monthId),
+    summary:s=>participationSummary(s,data)
+  });
 })();

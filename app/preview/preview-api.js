@@ -1621,6 +1621,47 @@ h.admin('admin_save_layouts',{records:[{id:'PREVIEW-L1',sessionId:id,name:'曲A�
 h.admin('admin_save_timeline_items',{records:[{ '項目ID':'PREVIEW-T1','予定ID':id,'日区分':'当日','時刻':'','並び順':1,scope:'ステージ進行','種別':'曲','内容':'見本の曲A','担当':'M001','有効':true,stageJSON:'{"layoutId":"PREVIEW-L1","changes":"変更なし"}'},{'項目ID':'PREVIEW-T2','予定ID':id,'日区分':'当日','並び順':2,scope:'ステージ進行','種別':'MC','内容':'見本のあいさつ','有効':true,stageJSON:'{"speakers":["M001"],"microphones":[{"label":"マイク1","from":"G001","to":"M001"}]}'},{'項目ID':'PREVIEW-T3','予定ID':id,'日区分':'当日','並び順':3,scope:'ステージ進行','種別':'曲','内容':'見本の曲B','有効':true,stageJSON:'{"layoutId":"PREVIEW-L2","changes":"右へ移動"}'},{'項目ID':'PREVIEW-D1','予定ID':id,'日区分':'当日','時刻':'09:30','並び順':1,scope:'当日進行','種別':'予定','内容':'架空の集合確認','場所ID':'P001','有効':true}]});
 h.admin('admin_publish_month',{monthId:month});return h;}
 let h;let storageError='';try{const saved=localStorage.getItem(KEY);h=saved?restore(saved):initial();}catch(e){h=initial();storageError='端末内の保存データを読めませんでした。変更を保存する前に確認してください。';}
+// Keep the bulletin and activity log in the same local snapshot as the demo.
+const boardKey='WINTER_BOARD_V1';
+function board(props) {
+  return JSON.parse(props.get(boardKey) || '{"posts":[],"updates":[]}');
+}
+function record(props, label, audience='all', post='') {
+  const feed=board(props), at=Date.now();
+  if (post) feed.posts=[{at,text:post},...feed.posts].slice(0,20);
+  feed.updates=[{at,label,audience},...feed.updates].slice(0,80);
+  props.set(boardKey,JSON.stringify(feed));
+}
+if (window.WinterSample) {
+  const audience=()=>location.pathname.endsWith('admin.html')?'admin':
+    location.pathname.endsWith('teacher.html')?'teacher':'family'+window.WinterSample.household;
+  const latest=()=>JSON.parse(localStorage.getItem(KEY) || snapshot(h));
+  window.WinterSample.bulletin=()=>{
+    const feed=board(new Map(latest().properties));
+    feed.updates=feed.updates.filter(u=>u.audience==='all'||u.audience===audience());
+    return feed;
+  };
+  if (audience()==='admin') window.WinterSample.announce=text=>{
+    if (storageError || !text.trim() || text.length>240) throw Error();
+    const current=latest(), props=new Map(current.properties);
+    record(props,'お知らせを掲載しました','all',text.trim());
+    current.properties=[...props];
+    localStorage.setItem(KEY,JSON.stringify(current));
+    h.properties.set(boardKey,props.get(boardKey));
+  };
+}
+function logChange(action,payload) {
+  const labels={
+    admin_save_sessions:'日程',admin_save_event:'本番情報',admin_save_layouts:'配置図',
+    admin_save_timeline_items:'本番の流れ・MC',admin_save_duty_assignments:'当番表',
+    admin_save_month:'締切設定',admin_save_roster:'名簿',admin_save_teacher_availability:'先生の参加可否',
+    admin_save_selfpractice:'自主練の予定',admin_save_teachers:'先生の登録情報'
+  };
+  if (action==='admin_publish_month') record(h.properties,payload.monthId.replace('-','年')+'月の予定を公開しました');
+  else if (action==='save_parent_month') record(h.properties,'ご家庭の回答を保存しました','family'+window.WinterSample.household);
+  else if (action==='save_teacher_availability') record(h.properties,'参加可否を保存しました','teacher');
+  else if (labels[action]) record(h.properties,labels[action]+'を保存しました','admin');
+}
 // Winter preview only. Keep review text out of public sessions and event records.
 const reviewKey = id => 'WINTER_REVIEW:'+id;
 function saveReview(id, values, expected) {
@@ -1638,6 +1679,7 @@ function saveReview(id, values, expected) {
   const next = Object.values(values).some(v => v.trim()) ? {...values} : undefined;
   if (next) props.set(key, JSON.stringify(next));
   else props.delete(key);
+  record(props,'本番の振り返りを更新しました','admin');
   current.properties = [...props];
   try { localStorage.setItem(KEY, JSON.stringify(current)); }
   catch (_) { throw Error('ブラウザーの空き容量と保存設定を確認してください。'); }
@@ -1725,7 +1767,7 @@ if (window.WinterSample && role==='a' && action !== 'admin_bootstrap') trackPubl
 if(saveBase) h.properties.set('WINTER_STAGE',JSON.stringify(saveBase));
 if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action))
   window.WinterSample.loadBase((role === 'k' || role === 't' ? visible : h).properties.get('WINTER_STAGE'));
-if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
+if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{if(window.WinterSample) logChange(action,payload);localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
 if(result.data.invites)result.data.invites={households:[],teachers:[]};return result.data;
 }};}};
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('preview-reset').addEventListener('click',()=>{if(confirm('このプレビューの架空データだけを初期状態に戻しますか？')){try{localStorage.removeItem(KEY);location.reload();}catch(e){alert('端末内の保存を変更できません。');}}});if(storageError)document.querySelector('[aria-label="プレビューの説明"]').append(document.createTextNode(storageError));});

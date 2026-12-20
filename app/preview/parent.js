@@ -738,4 +738,8 @@
   if (!api.hasToken) message('保護者用の招待URL（parent.html?k=…）から開いてください。', true);
   else if (!api.endpoint) { $('connection').hidden = false; message('初回の接続先を設定してください。'); }
   else load().then(() => message('')).catch(error => message(error.message || '読み込めませんでした。', true));
+  if (window.WinterSample) window.WinterSample.homeData=()=>({
+    monthId:state.monthId, data:state.data, sessions:inputSessions(),
+    pending:s=>!progress(s).complete
+  });
 })();

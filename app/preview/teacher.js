@@ -432,4 +432,9 @@
   if (!api.hasToken) message('先生用の招待URL（teacher.html?t=…）から開いてください。', true);
   else if (!api.endpoint) { $('connection').hidden = false; message('初回の接続先を設定してください。'); }
   else run(load, '');
+  if (window.WinterSample) window.WinterSample.targetMonth=index=>{selectedMonths[index-1]=state.monthId;};
+  if (window.WinterSample) window.WinterSample.homeData=()=>({
+    monthId:state.monthId, data:state.data, sessions:monthSessions(),
+    missing:s=>slots(s).filter(k=>!answer(s,k)).map(apiSlot)
+  });
 })();
