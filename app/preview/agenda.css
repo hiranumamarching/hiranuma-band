@@ -241,3 +241,29 @@
 .mc-transfer-actions button {font-size:.82rem;padding:5px;background:white}
 .mc-direction > span {line-height:44px}
 .mc-settings .mc-people {margin-bottom:4px}
+
+/* 冬の管理者プレビュー */
+.app-shell #tabs:has(.winter-tab) { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch; }
+.app-shell #tabs button.winter-tab {
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  gap:4px;
+  padding:8px 1px;
+  font-size:clamp(.875rem, 4vw, 1.05rem);
+  line-height:1.25;
+  background:white;
+  color:var(--navy);
+  border:1px solid #cbd4e6;
+}
+.winter-tab .nav-symbol { font-size:1.2rem; }
+.winter-tab small { font-size:clamp(.6875rem, 3vw, .8125rem); font-weight:500; color:#465475; }
+.app-shell #tabs button.winter-tab[aria-pressed=true] {
+  background:var(--navy);
+  border-color:var(--navy);
+  color:white;
+}
+.winter-tab[aria-pressed=true] small { color:#eef3ff; }
+@media (max-width:350px) {
+  .winter-tab small { letter-spacing:-.08em; }
+}

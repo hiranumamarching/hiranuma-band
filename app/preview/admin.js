@@ -4,7 +4,11 @@
   const $ = id => document.getElementById(id);
   const bool = v => v === true || v === 'true' || v === 1 || v === '1' || v === '○';
   const roles = ['当番'];
-  const tabs = [['plan', '予定・当番'], ['event', '本番'], ['more', 'その他']];
+  const tabs = window.WinterSample ? [
+    ['plan', '予定・当番', '📅', '練習日・当番決め'],
+    ['event', '本番準備', '🎺', '曲順・MC・配置図'],
+    ['more', '管理・設定', '⚙️', '名簿・締切・公開']
+  ] : [['plan', '予定・当番'], ['event', '本番'], ['more', 'その他']];
   const utilityTabs = [['deadline', '締切設定'], ['roster', '名簿'], ['references', 'ガイド'], ['publish', '共有日程・公開']];
   const dirty = { sessions: new Set(), selfPractice: new Set(), dutyAssignments: new Set(), teacherAvailability: new Set(), teachers: new Set(), events: new Set(), timelineItems: new Set(), layouts: new Set(), instruments: new Set(), guideItems: new Set(), annualEvents: new Set() };
   const familyAddDraft = {}; let familyAddOpen = false;
@@ -223,7 +227,7 @@
   function render() {
     $('workspace').classList.toggle('agenda-view', tab === 'plan' && !selectedPlan);
     $('operation-result').hidden = true;
-    const navigationButton = ([id, label]) => {
+    const navigationButton = ([id, label, icon, hint]) => {
       const b = button(label, () => {
         selectedPlan = null;
         tab = id;
@@ -231,6 +235,12 @@
         const target = $('tabs').querySelector('[aria-pressed="true"]');
         target.focus({preventScroll:true});
       }, tab === id);
+      if (icon) {
+        const symbol = el('span', icon, 'nav-symbol');
+        symbol.setAttribute('aria-hidden', 'true');
+        b.classList.add('winter-tab');
+        b.replaceChildren(symbol, el('span', label), el('small', hint));
+      }
       b.setAttribute('aria-controls', 'panel');
       return b;
     };
@@ -242,7 +252,7 @@
     if (utility) {
       const more = $('tabs').lastElementChild;
       more.setAttribute('aria-pressed', 'true');
-      panel.append(button('‹ その他に戻る', () => more.click(), undefined, 'settings-back'));
+      panel.append(button('‹ ' + tabs.find(([id]) => id === 'more')[1] + 'に戻る', () => more.click(), undefined, 'settings-back'));
     }
     ({ more: renderMore, deadline: renderDeadline, plan: renderPlan, schedule: renderSchedule, duty: renderDuty, event: renderEvent, publish: renderPublish, roster: renderRoster, references: renderReferences })[tab]();
     updateSaveState();
