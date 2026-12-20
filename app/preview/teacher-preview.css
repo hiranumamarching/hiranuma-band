@@ -93,3 +93,24 @@
   .tp .tp-map:not([hidden]) ~ .tp-map:not([hidden]) { break-before:auto; padding-top:9mm; }
   .tp .tp-map .winter-grid { grid-auto-rows:auto; }
 }
+
+/* Navigation remains available in the fixed bottom bar. */
+#tabs.winter-family { display:none; }
+.teacher-card { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:3px 8px; }
+.teacher-identity p { display:none; }
+.teacher-identity h2 { font-size:.9rem; }
+.teacher-card > p { font-size:.8rem; margin:0; }
+.teacher-history { margin:12px 0; color:var(--muted); }
+.teacher-history summary { cursor:pointer; color:var(--navy); padding:14px 8px; background:white; border:1px solid var(--line); border-radius:10px; font-size:.87rem; font-weight:600; }
+.teacher-history .answer-status { color:#56617a; }
+.answer-target { outline:2px solid var(--navy); outline-offset:-2px; background:#edf3ff; }
+.answer-summary,.teacher-reply { color:var(--navy); font-size:.9rem; font-weight:600; }
+.answer-link,.tp-single { width:100%; color:var(--navy); font-weight:bold; }
+#save-state.saved-ok { color:#146044; font-weight:700; }
+#save-state { max-height:70px; overflow:auto; }
+.winter-menu main.shell:has(.parent-save-bar:not([hidden])) { padding-bottom:calc(var(--menu-height) + 116px); }
+.teacher-fold .winter-name { font-size:clamp(15px,4.8cqw,19px); }
+.teacher-fold .winter-instrument { font-size:clamp(12px,3.8cqw,16px); }
+.teacher-fold .winter-song { min-height:0; }
+.teacher-fold .map-legend { font-size:.9rem; }
+.tp-clear { display:block; font-size:.86rem; margin:4px 0 10px; }

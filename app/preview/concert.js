@@ -288,7 +288,7 @@
     if (extra.length) group.append(node('p','muted','配置未定　'+extra.map(([k,p])=>k+'：'+p.label).join('、')));
     return group;
   }
-  function songBoard(items,layouts,personId='',editor=null) {
+  function songBoard(items,layouts,personId='',editor=null,printSong=null) {
     const list=items.filter(t=>t.kind==='曲').sort(BandShared.stageOrder);
     const section=node('section','card winter-switch');
     section.id='personal-layout';
@@ -331,7 +331,7 @@
     if (editor) section.append(node('p','muted','図の楽器をタップすると担当者を変更できます。'));
     section.append(display);
     const foot=node('details','family-notes');
-    foot.append(node('summary','','元の楽器配置と見比べる'),stageMap());
+    foot.append(node('summary','',printSong?'見本の楽器配置図を開く':'元の楽器配置と見比べる'),stageMap());
     section.append(node('small','muted','下が客席です。楽器の位置は全曲共通で、担当は曲ごとに変わります。'),foot);
     function draw() {
       const item=list[index];
@@ -386,6 +386,11 @@
         section.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
       }
       if (editor) display.append(node('p','muted',custom?'個別に編集した配置があるため、この曲は表示のみです。':'楽器をタップして担当を変更。保存後、テスト版で月を公開すると個人カードに反映されます。'));
+      if (printSong) {
+        const one=node('button','tp-single','この曲の配置図だけ印刷');
+        one.type='button';one.onclick=()=>printSong(item,one);
+        display.append(one,node('p','map-legend','「—」は担当者が未設定の楽器です。'));
+      }
       display.append(fixedBoard(layout,personId,editor&&!custom?edit:null));
     }
     draw();return section;

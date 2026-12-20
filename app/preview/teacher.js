@@ -4,12 +4,16 @@
   const $ = id => document.getElementById(id);
   const state = { data: undefined, monthId: '', draft: new Map(), busy: false };
   const apiSlot = slot => ({ am: '午前', pm: '午後', 終日: '終日' }[slot] || slot);
-  const sessionDate = session => new Date(`${session['日付']}T00:00:00+09:00`);
+  const todayJP = () => new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const past = s => s['日付'] < todayJP();
+  const slots = s => ['am','pm'].filter(k=>needsTeacherInput(s,k));
+  const answer = (s,k) => currentValue(s['予定ID'],k) ?? existingValue(s['予定ID'],k);
+  const openedMonths = new Set();
+  let receipt='';
   const monthKey = value => String(value || '').trim().slice(0, 7);
   function preferredMonth(list) {
     const keys = list.map(m => monthKey(m['月ID'])).sort();
-    const today = new Date();
-    const current = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0');
+    const current = todayJP().slice(0,7);
     return keys.includes(state.monthId) ? state.monthId : keys.find(key => key >= current) || keys.at(-1) || '';
   }
   const monthLabel = monthId => monthKey(monthId).replace('-', '年') + '月';
@@ -26,10 +30,10 @@
   function setValue(sessionId, slot, value) { const key = availabilityKey(sessionId, slot);
     if (value === existingValue(sessionId, slot)) state.draft.delete(key);
     else state.draft.set(key,value);
-    message(''); updateSaveState(); }
+    receipt=''; message(''); updateSaveState(); }
   function renderMonths() {
     const wrap = $('months'); wrap.replaceChildren();
-    for (const month of months()) wrap.append(button(monthLabel(month['月ID']), () => { state.monthId = monthKey(month['月ID']); render(); }, monthKey(state.monthId) === monthKey(month['月ID'])));
+    for (const month of months()) wrap.append(button(monthLabel(month['月ID']), () => { receipt=''; message(''); state.monthId = monthKey(month['月ID']); render(); }, monthKey(state.monthId) === monthKey(month['月ID'])));
     if (!months().length) wrap.append(el('p', '対象月はまだありません。', 'muted'));
   }
   function slotCell(session, slot, label) {
@@ -42,7 +46,8 @@
     const draft = currentValue(session['予定ID'], slot);
     let value = draft === undefined ? existingValue(session['予定ID'], slot) : draft;
     const choices = el('div', undefined, 'answer-buttons');
-    const status = el('small', value ? '' : '未回答','answer-status');
+    const empty=past(session)?'記録なし':'未回答';
+    const status = el('small', value ? '' : empty,'answer-status');
     cell.append(status);
     choices.setAttribute('role', 'group');
     choices.setAttribute('aria-label', `${session['日付']} ${label}の可否`);
@@ -50,7 +55,7 @@
       const node = button(symbol, () => {
         if (state.busy) return;
         value = value === id ? '' : id;
-        status.textContent = value ? '' : '未回答';
+        status.textContent = value ? '' : empty;
         setValue(session['予定ID'], slot, value);
         choices.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.value === value && value !== '')));
       }, value === id, 'answer-choice');
@@ -63,6 +68,7 @@
   }
   function renderSession(session) {
     const row = el('tr', undefined, 'teacher-day-row');
+    row.id='answer-'+session['予定ID'];
     const day = ['日', '月', '火', '水', '木', '金', '土'][new Date(session['日付']).getUTCDay()];
     const dateCell = el('th', undefined, 'teacher-day-date'); dateCell.scope = 'row';
     dateCell.append(el('span', `${session['日付'].slice(5).replace('-', '/')}（${day}）`));
@@ -89,6 +95,7 @@
   let view=0;
   const selectedMonths=[null, window.WinterSample?.month];
   function selectView(index) {
+    receipt='';
     selectedMonths[view]=state.monthId;
     view=index;
     state.monthId=selectedMonths[view] || preferredMonth(months());
@@ -113,8 +120,19 @@
   function eventFor(s) {
     return state.data.performances.events.find(e=>e['予定ID']===s['予定ID']);
   }
+  function jumpToAnswer(s) {
+    selectedMonths[0]=monthKey(s['月ID']);
+    if (past(s)) openedMonths.add(selectedMonths[0]);
+    selectView(0);
+    const row=$('answer-'+s['予定ID']);
+    row.classList.add('answer-target');
+    row.tabIndex=-1;
+    row.focus({preventScroll:true});
+    row.scrollIntoView({block:'center'});
+  }
   function schedule(wrap,sessions) {
-    for (const s of sessions) {
+    if (sessions.some(s=>s['確定状態']!=='公開')) wrap.append(el('p','「候補」はまだ決定していない日程です。','muted'));
+    for (const s of [...sessions.filter(s=>!past(s)),...sessions.filter(past)]) {
       const event=eventFor(s);
       const place=id=>state.data.places.find(p=>p['場所ID']===id)?.['名称'] || '未定';
       const live=s['確定状態']==='公開';
@@ -127,6 +145,14 @@
         if (s['集合'] || s['解散']) card.append(el('p','集合 '+(s['集合']||'未定')+'　解散 '+(s['解散']||'未定')));
         const meet=event?s['場所ID']:s['集合場所ID'];
         if (meet) card.append(el('p','集合場所　'+place(meet)));
+        const keys=slots(s);
+        if (keys.length) {
+          const dirty=keys.some(k=>currentValue(s['予定ID'],k)!==undefined);
+          const summary=keys.map(k=>apiSlot(k)+' '+(answer(s,k)||(past(s)?'記録なし':'未回答'))).join('　');
+          const label=past(s)?'過去の回答を確認・変更':keys.some(k=>!answer(s,k))?'この日の参加可否を回答':'回答を確認・変更';
+          card.append(el('p',summary+(dirty?'（未保存）':''),'teacher-reply'),
+            button(label,()=>jumpToAnswer(s),undefined,'answer-link'));
+        }
         if (event) card.append(button('本番の流れ・配置図を見る',()=>{
           selectView(2); $(s['予定ID']+'-concert')?.scrollIntoView();
         }));
@@ -134,7 +160,11 @@
       wrap.append(card);
     }
   }
-  async function openPrint(id,trigger) {
+  function teacherLayout(layout) {
+    // The default sample contains instructions for the administrator's editor.
+    return layout.notes==='位置と楽器を編集して保存できます。' ? {...layout,notes:''} : layout;
+  }
+  async function openPrint(id,trigger,only='') {
     trigger.disabled=true;
     try {
       // Refresh published material without clearing any unsaved availability.
@@ -144,16 +174,16 @@
       const s=latest.sessions.find(r=>r['予定ID']===id);
       const event=data.events.find(r=>r['予定ID']===id);
       if (!s || !event || s['実施有無_am']==='なし') throw Error('本番が中止または非公開になりました。');
-      printPreview(s,event,data,trigger);
+      printPreview(s,event,data,trigger,only);
     } catch(error) {
       message('印刷用の内容を開けません。'+error.message,true);
       $('message').scrollIntoView();
     } finally { trigger.disabled=false; }
   }
-  function printPreview(s,event,data,trigger) {
+  function printPreview(s,event,data,trigger,only) {
     const id=s['予定ID'], top=window.scrollY;
     const stage=data.stageItems.filter(t=>t.sessionId===id && t.day!=='前日').sort(BandShared.stageOrder);
-    const layouts=data.layouts.filter(l=>l.sessionId===id);
+    const layouts=data.layouts.filter(l=>l.sessionId===id).map(teacherLayout);
     const root=el('section',undefined,'tp');
     const controls=el('div',undefined,'tp-actions');
     const close=()=>{
@@ -177,7 +207,7 @@
     const sheets=[];
     function choice(parent,text) {
       const label=el('label'),input=el('input');
-      input.type='checkbox'; input.checked=true;
+      input.type='checkbox'; input.checked=!only;
       label.append(input,el('span',text));parent.append(label);
       return input;
     }
@@ -218,17 +248,22 @@
         if (script) script.append(el('div',key+'　'+t.title,'tp-step'));
         if (t.kind==='曲') {
           const layout=layouts.find(l=>l.id===t.stage.layoutId);
-          if (layout || (window.WinterSample && id==='WINTER-SHOW')) maps.push({name:key+'　'+t.title,layout});
+          if (layout || (window.WinterSample && id==='WINTER-SHOW')) maps.push({name:key+'　'+t.title,layout,songId:t.id});
         }
       }
     }
     for (const layout of layouts) if (!maps.some(m=>m.layout===layout)) maps.push({name:layout.name,layout});
+    const matches=m=>only==='song:'+m.songId || only==='layout:'+m.layout?.id;
+    if (only && !maps.some(matches)) throw Error('配置図が変更されました。本番を開き直してください。');
     if (maps.length) {
       const all=choice(choices,'配置図');
       const list=el('details'),summary=el('summary');
       list.append(summary);options.append(list);
-      const checks=maps.map(({name,layout})=>{
+      let chosen=false;
+      const checks=maps.map(m=>{
+        const {name,layout}=m;
         const check=choice(list,name);
+        if (only && !chosen && matches(m)) { check.checked=true; chosen=true; }
         const map=sheet('配置図　'+name,check);
         if (window.WinterSample && id==='WINTER-SHOW') {
           map.classList.add('tp-map');
@@ -248,6 +283,12 @@
         summary.textContent='配置図を曲ごとに選ぶ（'+count+' / '+checks.length+'）';
       }
       options.addEventListener('change',countMaps);countMaps();
+      const clear=button('すべて解除',()=>{
+        options.querySelectorAll('input').forEach(c=>{c.checked=false;});
+        list.open=true;
+        countMaps();update();
+      },undefined,'tp-clear');
+      options.append(clear);
     }
     options.append(status);
     function update() {
@@ -273,7 +314,7 @@
       if (s['実施有無_am']==='なし') { card.append(el('p','中止','warning')); continue; }
       card.append(el('p','集合 '+(s['集合']||'未定')+'　開演 '+(s['開始']||'未定')+'　解散 '+(s['解散']||'未定')));
       const stage=data.stageItems.filter(t=>t.sessionId===id).sort(BandShared.stageOrder);
-      const layouts=data.layouts.filter(l=>l.sessionId===id);
+      const layouts=data.layouts.filter(l=>l.sessionId===id).map(teacherLayout);
       const print=button('流れ・MC・配置図を印刷',()=>openPrint(id,print),undefined,'primary tp-open');
       card.append(print);
       function fold(title) {
@@ -295,8 +336,15 @@
       }
       const maps=fold('曲ごとの配置図');
       if (!layouts.length) maps.append(el('p','配置図は未登録です。'));
-      else if (window.WinterSample && id==='WINTER-SHOW') maps.append(window.WinterSample.songBoard(stage,layouts));
-      else layouts.forEach(layout=>BandShared.renderLayout(maps,layout));
+      else if (window.WinterSample && id==='WINTER-SHOW') {
+        const board=window.WinterSample.songBoard(stage.filter(t=>t.day!=='前日'),layouts,'',null,
+          (song,trigger)=>openPrint(id,trigger,'song:'+song.id));
+        maps.append(board);
+      } else layouts.forEach(layout=>{
+        BandShared.renderLayout(maps,layout);
+        const one=button('この配置図だけ印刷',()=>openPrint(id,one,'layout:'+layout.id),undefined,'tp-single');
+        maps.append(one);
+      });
     }
   }
   function render() {
@@ -306,43 +354,56 @@
     if (view===2) { concerts(wrap); updateSaveState(); return; }
     if (!sessions.length) { wrap.append(el('p', 'この月の候補日はありません。', 'muted')); updateSaveState(); return; }
     if (view===1) { schedule(wrap,sessions); updateSaveState(); return; }
-    if (!sessions.some(s=>needsTeacherInput(s,'am') || needsTeacherInput(s,'pm'))) {
-      wrap.append(el('p','この月に参加可否を回答する練習はありません。','muted'));
+    const upcoming=sessions.filter(s=>!past(s)),history=sessions.filter(past);
+    function grid(days) {
+      const card=el('section',undefined,'card teacher-grid-card');
+      const table=el('table',undefined,'teacher-grid');
+      const head=table.createTHead().insertRow();
+      for (const label of ['日付','午前','午後']) head.append(el('th',label));
+      const body=table.createTBody();
+      days.forEach(s=>body.append(renderSession(s)));
+      card.append(table);return card;
     }
-    const card = el('section', undefined, 'card teacher-grid-card');
-    const table = el('table', undefined, 'teacher-grid');
-    const head = el('thead'); const heading = el('tr');
-    const columns = [['日付', ''], ['午前', ''], ['午後', '']];
-    for (const [label, time] of columns) {
-      const th = el('th');
-      th.append(el('span', label));
-      if (time) th.append(el('small', time));
-      heading.append(th);
+    wrap.append(el('p','','answer-summary'));
+    if (upcoming.length) wrap.append(grid(upcoming));
+    if (history.length) {
+      const details=el('details',undefined,'teacher-history');
+      const key=state.monthId;
+      details.open=openedMonths.has(key);
+      details.ontoggle=()=>{if(details.isConnected) details.open?openedMonths.add(key):openedMonths.delete(key);};
+      details.append(el('summary','過去の予定（'+history.length+'日）・回答を確認／変更'),grid(history));
+      wrap.append(details);
     }
-    head.append(heading);
-    const body = el('tbody');
-    const now = sessionDate({'日付':new Date(Date.now()+9*3600000).toISOString().slice(0,10)});
-    const past = sessions.filter(s => sessionDate(s) < now);
-    const upcoming = sessions.filter(s => sessionDate(s) >= now);
-    upcoming.forEach(s => body.append(renderSession(s)));
-    if (past.length) {
-      const divider = el('tr'), title = el('th','過去の予定','muted');
-      title.colSpan = 3; divider.append(title); body.append(divider);
-    }
-    past.forEach(s => body.append(renderSession(s)));
-    table.append(head, body); card.append(table); wrap.append(card);
     updateSaveState();
   }
-  function updateSaveState() {
-    const count = state.draft.size;
-    let total = 0, answered = 0;
-    for (const s of monthSessions()) for (const slot of ['am','pm']) {
-      if (!needsTeacherInput(s,slot)) continue;
-      total++;
-      if (currentValue(s['予定ID'],slot) ?? existingValue(s['予定ID'],slot)) answered++;
+  function draftSummary() {
+    const changed=state.data.sessions.filter(s=>['am','pm'].some(k=>currentValue(s['予定ID'],k)!==undefined));
+    const dates=new Set(changed.map(s=>s['日付']));
+    const years=new Set([...dates].map(d=>d.slice(0,4)));
+    const counts=new Map();
+    for (const s of changed) {
+      const [year,month,day]=s['日付'].split('-');
+      const label=(years.size>1?year+'年':'')+Number(month)+'月'+(dates.size===1?Number(day)+'日':'');
+      const changedSlots=['am','pm'].filter(k=>currentValue(s['予定ID'],k)!==undefined);
+      counts.set(label,(counts.get(label)||0)+changedSlots.length);
     }
-    $('save-state').textContent = (total ? '選択 ' + answered + '/' + total + '枠' : '回答不要') +
-      (state.busy ? '　処理中…' : count ? '　全月で未保存 ' + count + '枠' : $('message').textContent === '回答を保存しました。' ? '　保存済み' : '');
+    return [...counts].map(([label,n])=>label+'の'+n+'枠').join('・');
+  }
+  function updateSaveState() {
+    const count=state.draft.size;
+    const days=monthSessions().filter(s=>!past(s) && slots(s).length);
+    const pending=days.filter(s=>slots(s).some(k=>!answer(s,k)));
+    const missing=pending.reduce((n,s)=>n+slots(s).filter(k=>!answer(s,k)).length,0);
+    const summary=document.querySelector('.answer-summary');
+    if (summary) {
+      summary.textContent=!days.length?'この月は今日以降に回答する練習はありません。':
+        !missing?'今日以降の練習はすべて入力済みです。':
+        '今日以降の未回答 '+missing+'枠　次は'+pending[0]['日付'].slice(5).replace('-','/')+' '+slots(pending[0]).filter(k=>!answer(pending[0],k)).map(apiSlot).join('・');
+    }
+    $('save-state').textContent=state.busy?'処理中…':count?'未保存　'+draftSummary():
+      receipt || (missing?'今日以降 未回答 '+missing+'枠':days.length?'回答済み':'今後の回答なし');
+    $('save-state').classList.toggle('saved-ok',Boolean(receipt&&!state.busy&&!count));
+    $('save').textContent=count?'変更を保存':'回答を保存';
     $('workspace').classList.toggle('teacher-dirty',count>0);
     $('pending-answers').hidden=!view || !count;
     $('pending-answers').textContent='未保存の回答 '+count+'枠・参加可否に戻る';
@@ -354,7 +415,8 @@
     state.draft.clear();
     if (!state.monthId) {
       const answerable=months().filter(m=>state.data.sessions.some(s=>s['月ID']===m['月ID'] && ['am','pm'].some(k=>needsTeacherInput(s,k))));
-      state.monthId=preferredMonth(answerable);
+      const future=answerable.filter(m=>state.data.sessions.some(s=>s['月ID']===m['月ID'] && !past(s) && slots(s).length));
+      state.monthId=preferredMonth(future.length?future:months());
     }
     state.monthId = preferredMonth(months()); $('teacher-name').textContent = state.data.teacher?.['氏名'] || '先生'; $('connection').hidden = true; $('workspace').hidden = false; render();
   }
@@ -362,7 +424,7 @@
     if (state.busy) return; state.busy = true; updateSaveState(); message('処理中です…');
     try { await task(); message(success || ''); } catch (error) { if (error.code === 'unauthorized' || error.code === 'forbidden') api.forget(); message(error.message || '接続に失敗しました。', true); } finally { state.busy = false; updateSaveState(); }
   }
-  $('save').addEventListener('click', () => run(async () => { const records = [...state.draft.entries()].map(([key, availability]) => { const [sessionId, slot] = key.split('|'); return { sessionId, slot: apiSlot(slot), availability }; }); await api.request('save_teacher_availability', { records }); await load(); }, '回答を保存しました。'));
+  $('save').addEventListener('click', () => run(async () => { const saved=draftSummary(); const records = [...state.draft.entries()].map(([key, availability]) => { const [sessionId, slot] = key.split('|'); return { sessionId, slot: apiSlot(slot), availability }; }); await api.request('save_teacher_availability', { records }); await load(); receipt='✓ '+saved+'を保存しました'; }, ''));
   $('connect').addEventListener('click', () => run(async () => { api.configure($('api-url').value.trim()); await load(); }, '接続しました。'));
   window.addEventListener('beforeunload', event => {
     if (state.draft.size) { event.preventDefault(); event.returnValue = ''; }
