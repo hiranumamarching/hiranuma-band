@@ -5,6 +5,29 @@ window.PracticeMusic=(()=>{
   const key='hiranuma.music.v1.'+(sample.trial?'trial':'winter');
   const parts=['金管','ドラム','鍵盤'];
   const tabs=['曲','基礎練習'];
+  // The demo catalogue keeps an instrument ID separate from its display name.
+  const instruments=[
+    ['tp1','トランペット 1',0,'tp1 tp 1 trumpet1 trumpet 1 ペット1'],
+    ['tp2','トランペット 2',0,'tp2 tp 2 trumpet2 trumpet 2 ペット2'],
+    ['sn','スネア',1,'sn sd スネアドラム 小太鼓 こだいこ snare'],
+    ['tn','テナードラム',1,'テナー tenor td'],
+    ['bd','バスドラム',1,'大太鼓 おおだいこ bass bd'],
+    ['xy','木琴',2,'もっきん シロフォン シロホン xylophone xylo'],
+    ['gl','グロッケン',2,'鉄琴 てっきん グロッケンシュピール glockenspiel']
+  ].map(([id,name,family,aliases])=>({id,name,family,aliases}));
+  const arrangements=['tp1 tp2 sn tn bd xy gl','tp1 tp2 sn bd xy','tp1 sn xy gl'];
+  const available=i=>instruments.filter(v=>i>=3||arrangements[i].split(' ').includes(v.id));
+  const readings=['あさのぱれーど','かぜのすてっぷ','ほしぞらのわるつ','うぉーむあっぷ','のぼりおり','こうごにきざむ'];
+  const normalize=value=>value.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/[.・]/g,'').trim();
+  const scoreId=(i,v)=>i+'-'+v.id;
+  function piecesForSearch(){
+    return pieces.flatMap((_,i)=>available(i).map(v=>{
+      const title=titles(i,v.family);
+      const reading=i>=3&&v.family===1?['ひとつうち','ふたつうちとこうごうち','さゆうのいれかえ'][i-3]:readings[i];
+      const words=normalize([title,reading,v.name,v.name.replaceAll(' ',''),v.aliases,parts[v.family],tabs[i<3?0:1]].join(' '));
+      return {i,v,title,words,id:scoreId(i,v)};
+    }));
+  }
   const pieces=[
     ['朝のパレード',96,'0244 5321 2345 4210','一拍ずつはっきりと、行進するように。'],
     ['風のステップ',112,'2421 0210 2342 1210','小節の最初をそろえよう。'],
@@ -37,14 +60,18 @@ window.PracticeMusic=(()=>{
     return read().days?.[s.予定ID]??preset[s.予定ID]??[];
   }
   // Original four-bar examples. Use the same canvas for display and download.
-  function sheet(index,part){
+  function sheet(index,v){
+    const part=v.family;
     const [,tempo,pattern,tip]=pieces[index], percussion=part===1;
-    const bars=(percussion?drums[index]:pattern).split(' ');
+    const rhythm=drums[index];
+    const sticks=v.id==='tn'?rhythm.replace(/[RL]/g,ch=>ch==='R'?'L':'R'):
+      v.id==='bd'?rhythm.split(' ').map(bar=>Array.from(bar,(_,i)=>i%2?'L':'R').join('')).join(' '):rhythm;
+    const bars=(percussion?sticks:pattern).split(' ');
     const canvas=el('canvas'); canvas.width=1200;canvas.height=1040;
     canvas.setAttribute('role','img');
-    const pitch=x=>Number(x)+(part===2?1:0);
+    const pitch=x=>v.id==='tp2'?Math.max(0,Number(x)-2):v.id==='gl'?Math.min(6,Number(x)+2):Number(x)+(part===2?1:0);
     const tone=x=>percussion?x:['ド','レ','ミ','ファ','ソ','ラ','シ'][pitch(x)];
-    canvas.setAttribute('aria-label',titles(index,part)+' '+parts[part]+' '+bars.map(b=>[...b].map(tone).join(' ')).join(' ｜ '));
+    canvas.setAttribute('aria-label',titles(index,part)+' '+v.name+' '+bars.map(b=>[...b].map(tone).join(' ')).join(' ｜ '));
     const c=canvas.getContext('2d'),ink='#152c49',teal='#00695b';
     c.fillStyle='white';c.fillRect(0,0,1200,1040);
     function text(value,x,y,size,color=ink,align='left'){
@@ -54,9 +81,9 @@ window.PracticeMusic=(()=>{
       c.lineWidth=w;c.strokeStyle=ink;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();
     }
     text('平沼マーチング　／　練習用の見本',55,62,31,teal);
-    text(parts[part]+'　♩ = '+tempo,1140,62,34,teal,'right');
+    text(v.name+'　♩ = '+tempo,1140,62,34,teal,'right');
     text(titles(index,part),55,146,56);
-    text(percussion?'スネア　R 右手 ・ L 左手':part===0?'金管用・記譜音':'鍵盤用・ハ長調',1140,145,32,ink,'right');
+    text(percussion?'R 右手 ・ L 左手':part===0?'金管用・記譜音':'鍵盤用・ハ長調',1140,145,32,ink,'right');
     for(let r=0;r<2;r++){
       const y=280+r*345;
       for(let j=0;j<5;j++)line(52,y+j*24,1140,y+j*24);
@@ -100,7 +127,29 @@ window.PracticeMusic=(()=>{
   }
   function open(tab,day){
     if(document.querySelector('dialog.music'))return;
-    let filter=0;
+    let filter=0, query='', mode='all', expanded=null;
+    const catalogue=piecesForSearch();
+    function saved(field){
+      const ids=read()[field];
+      return Array.isArray(ids)?ids.filter(id=>catalogue.some(r=>r.id===id)):[];
+    }
+    function star(item,full=false){
+      const b=button('',()=>{
+        const ids=saved('favorites');
+        const next=ids.includes(item.id)?ids.filter(id=>id!==item.id):[item.id,...ids];
+        if(write({...read(),favorites:next})){
+          refresh();
+          if(!full&&mode==='favorites')results();
+        }
+      },'music-star');
+      function refresh(){
+        const on=saved('favorites').includes(item.id);
+        b.setAttribute('aria-pressed',String(on));
+        b.setAttribute('aria-label',item.title+' '+item.v.name+(on?'をお気に入りから外す':'をお気に入りに追加'));
+        b.textContent=(on?'★':'☆')+(full?(on?' 登録済み':' お気に入り'):'');
+      }
+      refresh();return b;
+    }
     const box=el('dialog','music');
     box.setAttribute('aria-label','楽譜と基礎練習');
     const head=el('header'), main=el('div','music-body');
@@ -111,19 +160,23 @@ window.PracticeMusic=(()=>{
     function reset(title){
       heading.textContent=title;main.replaceChildren();main.scrollTop=0;
     }
-    function preview(i,part,scroll=main.scrollTop){
-      reset(titles(i,part));
-      const canvas=sheet(i,part);
+    function preview(item,scroll=main.scrollTop){
+      const {i,v,title,id}=item;
+      reset(title);
+      const canvas=sheet(i,v);
       const link=el('a','music-download','楽譜をダウンロード（PNG）');
       link.href=canvas.toDataURL('image/png');
-      link.download=parts[part]+'_'+titles(i,part)+'.png';
+      link.download=v.name+'_'+title+'.png';
       const image=el('img');
-      image.src=link.href;
-      image.alt=canvas.getAttribute('aria-label');
-      main.append(button('‹ 一覧に戻る',()=>{draw();main.scrollTop=scroll;},'music-back'));
-      group(parts,part,p=>preview(i,p,scroll),'表示するパート');
-      main.append(image,link,
-        el('p','','スマホで保存できないときは、画像を長押ししてください。'));
+      image.src=link.href;image.alt=canvas.getAttribute('aria-label');
+      const controls=el('div','score-controls');
+      controls.append(button('‹ 一覧に戻る',()=>{draw();main.scrollTop=scroll;},'music-back'),star(item,true));
+      main.append(controls);
+      select('楽器・パート',available(i).map(x=>[x.id,x.name]),v.id,value=>{
+        preview(catalogue.find(r=>r.i===i&&r.v.id===value),scroll);
+      });
+      main.append(image,link,el('p','','スマホで保存できないときは、画像を長押ししてください。'));
+      write({...read(),recent:[id,...saved('recent').filter(x=>x!==id)].slice(0,20)});
       box.querySelector('.music-back').focus({preventScroll:true});
     }
     function group(items,current,action,name){
@@ -131,7 +184,7 @@ window.PracticeMusic=(()=>{
       items.forEach((v,i)=>{
         const b=button(v,()=>action(i));b.setAttribute('aria-pressed',String(current===i));row.append(b);
       });
-      main.append(row);
+      main.append(row);return row;
     }
     function select(label,options,value,change){
       const field=el('label','',label), menu=el('select');
@@ -154,52 +207,83 @@ window.PracticeMusic=(()=>{
         if(write(d))draw();
       },'primary'),button('キャンセル',draw));
     }
+    let list, filters;
+    function scoreRow(r){
+      const row=el('div','score-row');
+      const open=button('',()=>preview(r),'score-open');
+      open.append(el('strong','',r.v.name),el('small','',parts[r.v.family]+'　♩ = '+pieces[r.i][1]+'　›'));
+      open.setAttribute('aria-label',r.title+' '+r.v.name+'を開く');
+      row.append(open,star(r));return row;
+    }
+    function results(){
+      const terms=normalize(query).split(/\s+/).filter(Boolean);
+      filters.hidden=mode!=='all'||terms.length>0;
+      list.replaceChildren();
+      const ids=day?assigned(day):pieces.map((_,i)=>i);
+      const entries=mode==='all'?catalogue:saved(mode).map(id=>catalogue.find(r=>r.id===id));
+      const rows=entries.filter(r=>ids.includes(r.i)&&terms.every(t=>r.words.includes(t))&&
+        (filters.hidden||((day||Number(r.i>=3)===tab)&&(!filter||filter===r.v.family+1))));
+      if(!rows.length){
+        list.append(el('p','score-empty',terms.length?'該当する楽譜がありません。曲名や楽器名を短くしてみてください。':
+          mode==='favorites'?'楽譜の横の ☆ を押すと、ここに保存できます。':mode==='recent'?'開いた楽譜が新しい順に並びます。':
+          day&&!ids.length?'この日の教材はまだ登録されていません。':'このパートの教材はありません。'));
+        return;
+      }
+      if(mode!=='all'){
+        for(const r of rows){
+          const card=el('section','music-piece');
+          card.append(el('strong','',r.title),scoreRow(r));list.append(card);
+        }
+        return;
+      }
+      if(terms.length)list.append(el('p','',rows.length+'件の楽譜'+(day?'（この日）':'（曲・基礎練習）')));
+      const groups=new Map();
+      for(const r of rows){
+        const k=r.i<3?r.title:parts[r.v.family]+'　'+r.title;
+        if(!groups.has(k))groups.set(k,[]);
+        groups.get(k).push(r);
+      }
+      let previous=-1;
+      for(const [name,items] of groups){
+        const kind=Number(items[0].i>=3);
+        if((day||terms.length)&&previous!==kind)list.append(el('h3','',tabs[kind]));
+        previous=kind;
+        const card=el('details','music-piece score-group');
+        const heading=el('summary');
+        heading.append(el('strong','',name),el('small','',items.length+'パート'));
+        card.append(heading,...items.map(scoreRow));
+        card.open=Boolean(terms.length)||expanded===name;
+        card.ontoggle=()=>{if(card.isConnected&&!terms.length){
+          if(card.open)expanded=name;else if(expanded===name)expanded=null;
+        }};
+        list.append(card);
+      }
+    }
     function draw(){
       reset(day?'この日の教材':'楽譜一覧');
+      if(!day)group(['一覧','お気に入り','最近開いた'],['all','favorites','recent'].indexOf(mode),i=>{
+        mode=['all','favorites','recent'][i];query='';draw();
+      },'楽譜の表示');
+      const search=el('input','score-search');search.type='search';
+      search.placeholder='曲名・楽器名で検索（例　木琴、Tp2）';
+      search.setAttribute('aria-label','曲名・楽器名で検索');
+      search.value=query;
+      search.oninput=()=>{query=search.value;results();};
+      search.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)search.blur();};
+      main.append(search);
       const sessions=dates();
-      if(day&&!sessions.includes(day)&&!sessions.some(s=>s.予定ID===day.予定ID))sessions.push(day);
-      if(sessions.length)select('練習日',[['','すべての教材'],...sessions.map(s=>[s.予定ID,label(s)])],day?.予定ID||'',v=>{
-        day=sessions.find(s=>s.予定ID===v);draw();
+      if(day&&!sessions.some(s=>s.予定ID===day.予定ID))sessions.push(day);
+      if(sessions.length&&mode==='all')select('練習日',[['','すべての教材'],...sessions.map(s=>[s.予定ID,label(s)])],day?.予定ID||'',v=>{
+        day=sessions.find(s=>s.予定ID===v);query='';filter=0;draw();
       });
-      if(!day)group(tabs,tab,i=>{tab=i;draw();},'教材の種類');
-      group(['すべて',...parts],filter,i=>{filter=i;draw();},'パート');
-      const visible=filter?[filter-1]:parts.map((_,i)=>i);
-      const ids=day?assigned(day):pieces.map((_,i)=>i);
       if(day&&role==='admin')main.append(button('この日の教材を変更',edit,'music-edit'));
-      if(day&&!ids.length)main.append(el('p','','この日の教材はまだ登録されていません。'));
-      const songs=ids.filter(i=>i<3).sort();
-      const basics=ids.filter(i=>i>=3).sort();
-      if((day||tab===0)&&songs.length){
-        if(day)main.append(el('h3','',tabs[0]));
-        for(const i of songs){
-          const card=el('section','music-piece');
-          const title=el('div');
-          title.append(el('strong','',titles(i,0)),el('small','','♩ = '+pieces[i][1]+'　4小節'));
-          const actions=el('div','part-actions');
-          for(const p of visible){
-            const b=button(parts[p]+' ›',()=>preview(i,p));
-            b.setAttribute('aria-label',titles(i,0)+' '+parts[p]+'の楽譜を開く');
-            actions.append(b);
-          }
-          card.append(title,actions);main.append(card);
-        }
-      }
-      if((day||tab===1)&&basics.length){
-        if(day)main.append(el('h3','',tabs[1]));
-        for(const p of visible){
-          const card=el('section','music-piece');
-          card.append(el('strong','',parts[p]));
-          for(const i of basics){
-            const row=button('',()=>preview(i,p),'music-row');
-            row.append(el('span','',titles(i,p)),el('span','','♩ = '+pieces[i][1]+'　›'));
-            row.setAttribute('aria-label',parts[p]+' '+titles(i,p)+'を開く');
-            card.append(row);
-          }
-          main.append(card);
-        }
-      }
-      if(day)main.append(button('すべての教材を見る',()=>{day=null;draw();},'music-back'));
-      main.append(el('p','','見本の教材です。練習日の設定はこの端末だけに保存されます。'));
+      filters=el('div','score-filters');
+      if(!day)filters.append(group(tabs,tab,i=>{tab=i;draw();},'教材の種類'));
+      filters.append(group(['すべて',...parts],filter,i=>{filter=i;draw();},'パート'));
+      list=el('div','score-list');
+      main.append(filters,list);results();
+      if(day)main.append(button('すべての教材を見る',()=>{day=null;query='';filter=0;draw();},'music-back'));
+      main.append(el('p','','見本の楽譜です。お気に入りと履歴はこのブラウザだけに保存されます。'));
     }
     document.body.append(box);draw();box.showModal();
   }

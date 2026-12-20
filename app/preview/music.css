@@ -36,3 +36,23 @@ dialog.music[open]{display:flex;flex-direction:column}
   .winter-menu .winter-bottom button>span:first-of-type{white-space:nowrap}
   .winter-menu .winter-bottom .missing-badge:not([hidden]){left:calc(50% + 8px);top:-3px}
 }
+.music .score-search{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:46px;margin:0;border:1px solid #a9becb;border-radius:12px;font-size:16px;padding:9px 10px;background:white;color:#16334c}
+.music .score-search::placeholder{color:#566b80;font-size:14px}
+.score-filters:not([hidden]),.score-list{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.music .score-group{padding:0 12px;border-radius:12px}
+.music .score-group summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:10px 0;min-height:52px;box-sizing:border-box;list-style:none}
+.score-group summary::-webkit-details-marker{display:none}
+.score-group summary small{margin-left:auto;white-space:nowrap}
+.score-group summary:after{content:'⌄';font-size:18px;color:#00695b}
+.score-group[open] summary:after{transform:rotate(180deg)}
+.music .score-row{display:flex;align-items:center;border-top:1px solid #e0e9ef;gap:6px}
+.music .score-open,.music .music-star{margin:0;background:transparent;box-shadow:none;border:0;min-height:46px;font-size:15px}
+.music .score-open{flex:1;display:flex;align-items:center;justify-content:space-between;gap:4px;color:#15465c;padding:10px 0;text-align:left;flex-wrap:wrap}
+.music .score-open small{font-weight:400;color:#466572}
+.music .music-star{padding:4px 8px;min-width:44px;font-weight:600;color:#50677d}
+.music .score-row .music-star{font-size:25px;padding:0}
+.music .music-star[aria-pressed=true]{color:#925307;background:#fff4d4}
+.score-controls{display:flex;justify-content:space-between;align-items:center}
+.music .score-empty{padding:14px;font-size:15px;background:white;border-radius:10px}
+.music header h2{overflow-wrap:anywhere}
+@media(max-width:355px){.music .score-search::placeholder{font-size:12px}.music .score-open{display:grid}.music .score-group summary{font-size:14px}}
