@@ -384,14 +384,63 @@
     }
     draw();return section;
   }
+  function bottomMenu(admin) {
+    const tabs=document.getElementById('tabs');
+    const workspace=document.getElementById('workspace');
+    const menu=node('nav','winter-bottom');
+    menu.setAttribute('aria-label','画面下のメニュー');
+    const icons={
+      home:'M3 10 12 3l9 7v10H15v-7H9v7H3Z',
+      date:'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2',
+      answer:'M5 4h14v17H5ZM9 4V2h6v2M8 12l3 3 5-6',
+      music:'M9 17V6l11-3v11M9 9l11-3M9 17a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0M20 14a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0',
+      manage:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7ZM14 10h4v4h-4ZM7 16h4v4H7Z'
+    };
+    const links=admin ? [['予定・当番','date'],['本番準備','music'],['管理','manage']] :
+      [['出欠回答','answer'],['予定','date'],['本番','music']];
+    const svgNS='http://www.w3.org/2000/svg';
+    [['ホーム','home'],...links].forEach(([label,icon],index)=>{
+      const b=node('button');
+      b.type='button';
+      const svg=document.createElementNS(svgNS,'svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('aria-hidden','true');
+      const path=document.createElementNS(svgNS,'path');
+      path.setAttribute('d',icons[icon]);
+      svg.append(path);
+      b.append(svg,node('span','',label));
+      b.onclick=()=>{
+        const more=document.getElementById('more');
+        if (more) more.open=false;
+        if (index) tabs.children[index-1]?.click();
+        else {
+          tabs.tabIndex=-1;
+          tabs.focus({preventScroll:true});
+        }
+        window.scrollTo(0,0);
+      };
+      menu.append(b);
+    });
+    function sync() {
+      [...menu.children].forEach((b,i)=>{
+        if (i && tabs.children[i-1]?.getAttribute('aria-pressed')==='true') b.setAttribute('aria-current','page');
+        else b.removeAttribute('aria-current');
+      });
+    }
+    new MutationObserver(sync).observe(tabs,{childList:true,subtree:true,attributeFilter:['aria-pressed']});
+    workspace.append(menu);
+    document.documentElement.classList.add('winter-menu');
+    sync();
+  }
   window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const banner=document.createElement('div');
     banner.className='winter-demo';
     banner.textContent='冬の見本・架空データ';
     const admin=location.pathname.endsWith('admin.html');
+    bottomMenu(admin);
     const link=document.createElement('a');
-    link.href=(admin?'parent':'admin')+'.html?sample=winter&v=easy1';
+    link.href=(admin?'parent':'admin')+'.html?sample=winter&v=dock1';
     link.textContent=admin?'保護者画面へ':'管理者画面へ';
     banner.append(link);
     document.querySelector('main').prepend(banner);

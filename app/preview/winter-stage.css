@@ -83,3 +83,32 @@
 .family-fold > p { padding-bottom:6px; }
 .family-time-line { font-size:clamp(.78rem,3.6vw,.92rem); color:var(--navy); font-weight:bold; }
 .family-fold .stage-progress summary { min-height:44px; align-content:center; }
+
+/* 冬の見本では画面下から上部の3つの操作に移動できる。 */
+@media screen {
+  html.winter-menu {
+    --menu-height:calc(64px + env(safe-area-inset-bottom,0px));
+    scroll-padding-bottom:calc(var(--menu-height) + 12px);
+  }
+  .winter-menu main.shell { padding-bottom:calc(var(--menu-height) + 24px); }
+  .winter-menu main.shell:has(.parent-save-bar:not([hidden])) { padding-bottom:calc(var(--menu-height) + 100px); }
+  .winter-menu .parent-save-bar { bottom:var(--menu-height); padding-bottom:9px; }
+  .winter-bottom {
+    position:fixed; inset:auto 0 0; z-index:8; display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px;
+    box-sizing:border-box; height:var(--menu-height);
+    padding:5px max(6px,env(safe-area-inset-right,0px),calc((100vw - 928px)/2)) calc(5px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px),calc((100vw - 928px)/2));
+    border-top:1px solid #d2daea; background:white; box-shadow:0 -3px 14px #1624510c;
+  }
+  .winter-bottom button {
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    border:0; border-radius:12px; padding:2px 0; font-size:clamp(12px,3.3vw,14px);
+    font-weight:600; line-height:1.25; color:#465475; touch-action:manipulation;
+  }
+  .winter-bottom svg { height:22px; width:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .winter-bottom button[aria-current=page] { background:#e9edff; color:var(--navy); font-weight:700; }
+  .winter-bottom button:active { background:#dce3ff; }
+  .winter-bottom button:focus-visible { outline-offset:-2px; }
+  .winter-menu #tabs:focus { outline:none; }
+}
+@media print { .winter-bottom { display:none !important; } }
