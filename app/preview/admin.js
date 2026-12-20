@@ -9,7 +9,7 @@
     ['event', '本番準備', '🎺', '曲順・MC・配置図'],
     ['more', '管理・設定', '⚙️', '名簿・締切・公開']
   ] : [['plan', '予定・当番'], ['event', '本番'], ['more', 'その他']];
-  const utilityTabs = [['deadline', '締切設定'], ['notify','LINE自動通知'], ['roster', '名簿'], ['references', 'ガイド'], ['publish', '共有日程・公開']];
+  const utilityTabs = [['deadline', '締切設定'], ['notify','LINE自動通知'], ['groups','LINE通知先設定'], ['roster', '名簿'], ['references', 'ガイド'], ['publish', '共有日程・公開']];
   const dirty = { sessions: new Set(), selfPractice: new Set(), dutyAssignments: new Set(), teacherAvailability: new Set(), teachers: new Set(), events: new Set(), timelineItems: new Set(), layouts: new Set(), instruments: new Set(), guideItems: new Set(), annualEvents: new Set() };
   const familyAddDraft = {}; let familyAddOpen = false;
   const newSessionIds = new Set(), newMonthIds = new Set(), savedSessions = new Map(), savedTimelinePlaces = new Map(), placeAddDrafts = new Map();
@@ -271,11 +271,13 @@
       more.setAttribute('aria-pressed', 'true');
       panel.append(button('‹ ' + tabs.find(([id]) => id === 'more')[1] + 'に戻る', () => more.click(), undefined, 'settings-back'));
     }
-    ({ more: renderMore, notify: renderNotify, deadline: renderDeadline, plan: renderPlan, schedule: renderSchedule, duty: renderDuty, event: renderEvent, publish: renderPublish, roster: renderRoster, references: renderReferences })[tab]();
+    ({ more: renderMore, notify: renderNotify, groups:()=>LineGroups.render(panel,()=>openLineTab("notify")), deadline: renderDeadline, plan: renderPlan, schedule: renderSchedule, duty: renderDuty, event: renderEvent, publish: renderPublish, roster: renderRoster, references: renderReferences })[tab]();
     updateSaveState();
   }
+  function openLineTab(next) { tab=next; render(); window.scrollTo(0,0); }
   function renderNotify() {
     LinePreview.render($('panel'), {
+      openGroups:()=>openLineTab('groups'),
       monthId, deadline:currentMonth()?.['保護者入力締切']||'',
       pending:missingFamilies().size, unsaved:hasChanges(),
       openDeadline:()=>{tab='deadline';render();window.scrollTo(0,0);}
@@ -289,6 +291,7 @@
     const deadline = deadlineDraft?.parentDeadline ?? currentMonth()?.['保護者入力締切'];
     const hints = {
       deadline: '保護者の出欠回答　' + (deadline || '期限なし') + (monthDirty ? '（未保存）' : ''),
+      groups: '年度の切り替え・テスト送信（見本）',
       notify: '通知の設定・シミュレーション（送信なし）',
       publish: '予定・当番が決まったら月ごとに共有',
       roster: '家庭・子ども・先生・使用楽器',
@@ -308,7 +311,7 @@
       }
       panel.append(list);
     };
-    group(['deadline', 'notify', 'publish']);
+    group(['deadline', 'groups', 'notify', 'publish']);
     panel.append(el('h2', '登録・資料'));
     group(['roster', 'references']);
   }

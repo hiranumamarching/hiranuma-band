@@ -1642,7 +1642,7 @@ if (window.WinterSample) {
     return feed;
   };
   if (audience()==='admin') window.WinterSample.notificationDemo=(month,edit)=>{
-    if (storageError || !/^20\d\d-\d\d$/.test(month)) throw Error();
+    if (storageError || (month!=='groups' && !/^20\d\d-\d\d$/.test(month))) throw Error();
     const key='WINTER_NOTIFICATION_DEMO:'+month;
     const current=latest(), props=new Map(current.properties);
     const value=JSON.parse(props.get(key)||'{}');

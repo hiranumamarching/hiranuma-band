@@ -35,19 +35,28 @@ window.LinePreview=(()=>{
     }
     return rows;
   }
-  function render(panel,{monthId,deadline,pending,unsaved,openDeadline}) {
+  function render(panel,{monthId,deadline,pending,unsaved,openDeadline,openGroups}) {
     const root=el('section',null,'ln-demo');
     panel.append(root);
     const store=edit=>WinterSample.notificationDemo(monthId,edit);
     let state;
     try { state=store(); } catch {root.append(el('p','端末の設定を読み込めません。保存設定を確認してください。'));return;}
     const options={...defaults,...state.options};
+    const destination=LineGroups.target();
+    const sameYear=destination.year===LineGroups.fiscal(monthId);
+    function routedRows(){
+      const rows=scenarios(options,date.value,mode.value,pending,monthId);
+      return rows.map(r=>r.admin||r.skip||sameYear?r:{...r,skip:'対象年度が違います',text:''});
+    }
     const title=el('h2','LINE自動通知');
     root.append(title,el('p','シミュレーション専用　LINEには送信されません','ln-notice'));
     const info=el('div',null,'ln-card');
     info.append(el('strong',monthId.replace('-','年')+'月　未回答 '+pending+'家庭'),
       el('p','保存済みの回答締切　'+(deadline?MonthView.date(deadline).label:'未設定')));
     if(unsaved) info.append(el('p','ほかの画面の未保存の変更は反映されません。'));
+    info.append(el('p','使用中　'+LineGroups.label(destination)));
+    if (!sameYear) info.append(el('p','予定は'+LineGroups.fiscal(monthId)+'年度のためグループ通知を停止します。','ln-notice'));
+    info.append(button('通知先を変更',openGroups,'ln-link'));
     info.append(button('締切設定を開く',openDeadline,'ln-link'));
     const settings=el('div',null,'ln-card');
     const sim=el('div',null,'ln-card'), history=el('details',null,'ln-card');
@@ -102,8 +111,11 @@ window.LinePreview=(()=>{
     const list=el('div',null,'ln-list'), receipt=el('p','','ln-help');
     receipt.setAttribute('role','status');
     const run=button('この条件で模擬実行',()=>{
-      const rows=scenarios(options,date.value,mode.value,pending,monthId);
-      const item={at:Date.now(),due:date.value,condition:mode.selectedOptions[0].text,rows};
+      const rows=routedRows();
+      try {
+        if (LineGroups.label(LineGroups.target())!==LineGroups.label(destination)) {receipt.textContent='通知先が変わりました。画面を開き直してください。';return;}
+      } catch {receipt.textContent='通知先を確認できません。';return;}
+      const item={at:Date.now(),destination:sameYear?LineGroups.label(destination):'対象年度の通知先なし',due:date.value,condition:mode.selectedOptions[0].text,rows};
       try {
         state=store(v=>{v.history=[item,...(v.history||[])].slice(0,10);});
         receipt.textContent='模擬履歴に記録しました。実際の送信はありません。';
@@ -122,10 +134,11 @@ window.LinePreview=(()=>{
     function draw() {
       receipt.textContent='';
       explanation.textContent=mode.value==='later'?'3日前には未回答があり、前日には全員回答済みの想定です。':mode.value==='now'?'現在の未回答数を各通知日に当てはめます。':'';
-      const rows=scenarios(options,date.value,mode.value,pending,monthId);
+      const rows=routedRows();
       const active=rows.filter(r=>!r.skip);
       list.replaceChildren(el('strong','グループ '+active.filter(r=>!r.admin).length+'件　管理者のみ '+active.filter(r=>r.admin).length+'件'));
-      if (!options.only&&options.enabled) list.append(el('p','全員が回答済みでも催促する設定です。','ln-notice'));
+      list.append(el('p',sameYear?'通知先　'+destination.name:'年度が異なるためグループ通知は停止中','ln-help'));
+      if (sameYear&&!options.only&&options.enabled) list.append(el('p','全員が回答済みでも催促する設定です。','ln-notice'));
       rows.forEach(r=>list.append(rowView(r)));
     }
     function drawLog() {
@@ -134,6 +147,7 @@ window.LinePreview=(()=>{
       for (const entry of items) {
         const group=el('details');
         group.append(el('summary',new Date(entry.at).toLocaleString('ja-JP')+'　'+entry.condition),el('p','仮の締切　'+(entry.due||'未設定')));
+        if (entry.destination) group.append(el('p','グループ設定　'+entry.destination));
         entry.rows.forEach(r=>group.append(rowView(r)));history.append(group);
       }
     }

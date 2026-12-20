@@ -8,7 +8,7 @@
   // This route identifies a fictitious household only. It carries no credentials.
   const ownFamily=parentPage && params.get('family')==='mine';
   const demoMonth=/^20\d{2}-(0[1-9]|1[0-2])$/.test(params.get('month')) ? params.get('month') : '';
-  const returnTab=['home','event','plan','more','publish','references','deadline','roster','notify'].includes(params.get('back')) ? params.get('back') : 'home';
+  const returnTab=['home','event','plan','more','publish','references','deadline','roster','notify','groups'].includes(params.get('back')) ? params.get('back') : 'home';
   const roles=node('nav','preview-roles');
   roles.setAttribute('aria-label','テスト版の役割切り替え');
   for (const [role,name] of [['admin','管理者'],['parent','保護者'],['teacher','先生']]) {
@@ -19,7 +19,7 @@
       item.setAttribute('aria-current','page');
       if (ownFamily) item.textContent='保護者（自分）';
     } else {
-      const query=new URLSearchParams({v:'line1',view:'home'});
+      const query=new URLSearchParams({v:'group1',view:'home'});
       if (adminPage && role==='parent') {
         item.id='my-family-link';
         item.append(node('small','','自分の出欠・当番'));
