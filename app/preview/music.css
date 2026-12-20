@@ -56,3 +56,10 @@ dialog.music[open]{display:flex;flex-direction:column}
 .music .score-empty{padding:14px;font-size:15px;background:white;border-radius:10px}
 .music header h2{overflow-wrap:anywhere}
 @media(max-width:355px){.music .score-search::placeholder{font-size:12px}.music .score-open{display:grid}.music .score-group summary{font-size:14px}}
+.music a.music-drive{display:grid;gap:4px;border-radius:13px;padding:13px 14px;background:#075e55;color:#fff;text-decoration:none;line-height:1.45}
+.music a.music-drive strong{font-size:16px}
+.music a.music-drive small{color:#e2f6f0;font-size:12px}
+.music .music-demo{color:#486178;font-size:14px}
+.music .music-setup{margin:0;padding:0 12px;background:#e8f7f4;color:#09574f;border:1px solid #aacfc9;border-radius:12px}
+.music .music-setup summary{padding:12px 0;font-size:15px;font-weight:700;cursor:pointer}
+.music .music-setup button{margin:8px 6px 10px 0}

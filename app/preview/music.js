@@ -261,6 +261,30 @@ window.PracticeMusic=(()=>{
     }
     function draw(){
       reset(day?'この日の教材':'楽譜一覧');
+      const drive=el('details','music-setup');
+      const local=read().libraryUrl;
+      const valid=value=>/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{30,160}\/exec$/.test(value);
+      if(valid(local)){
+        const link=el('a','music-drive');
+        link.href=local; link.target='_blank'; link.rel='noopener noreferrer';
+        link.append(el('strong','','Googleドライブの楽譜・音源 ↗'),el('small','','曲名でまとめて表示　｜　平沼アカウント専用'));
+        main.append(link);
+      }
+      drive.append(el('summary','',valid(local)?'接続先を確認・変更':'Googleドライブの楽譜・音源を設定'));
+      const field=el('input','score-search');field.type='url';field.autocomplete='off';
+      field.placeholder='本人用の一覧URLを貼り付け';field.setAttribute('aria-label','楽譜と音源のウェブアプリURL');
+      if(valid(local))field.value=local;
+      const note=el('p','','平沼アカウント用のウェブアプリURLを貼り付けてください。保存先はこのブラウザだけです。');
+      note.setAttribute('role','status');
+      drive.append(note,field,button('この端末に保存',()=>{
+        const url=field.value.trim();
+        if(!valid(url)){note.textContent='Google Apps Script の /exec で終わるURLを確認してください。';return;}
+        if(write({...read(),libraryUrl:url}))draw();
+      },'primary'));
+      if(valid(local))drive.append(button('設定を解除',()=>{
+        const d=read();delete d.libraryUrl;if(write(d))draw();
+      }));
+      main.append(drive,el('h3','music-demo',day?'この日の見本':'見本の楽譜'));
       if(!day)group(['一覧','お気に入り','最近開いた'],['all','favorites','recent'].indexOf(mode),i=>{
         mode=['all','favorites','recent'][i];query='';draw();
       },'楽譜の表示');
