@@ -400,6 +400,51 @@
     };
     const links=admin ? [['予定・当番','date'],['本番準備','music'],['管理','manage']] :
       [['出欠回答','answer'],['予定','date'],['本番','music']];
+    // Keep the active view mounted so returning home never clears an edit.
+    const home=node('section','winter-home');
+    home.hidden=true;
+    const heading=node('h1','',admin?'管理者ホーム':'保護者ホーム');
+    heading.tabIndex=-1;
+    const resume=node('button','home-resume','未保存の入力があります。元の画面に戻る');
+    resume.type='button';
+    home.append(heading,resume);
+    const choices=admin ? [
+      ['📅','予定・当番','練習日を追加する・当番を決める'],
+      ['🎺','本番準備','当日の流れ・MC・配置図・振り返り'],
+      ['⚙️','管理・設定','名簿・締切・日程の公開']
+    ] : [
+      ['📝','出欠回答','子どもの出欠・保護者の当番'],
+      ['📅','予定確認','練習日・時間・場所'],
+      ['🎺','本番','出番・MC・配置図を見る・印刷する']
+    ];
+    choices.forEach(([icon,title,hint],i)=>{
+      const option=node('button','home-choice');
+      option.type='button';
+      const symbol=node('span','',icon);
+      symbol.setAttribute('aria-hidden','true');
+      option.append(symbol,node('strong','',title),node('small','',hint));
+      option.onclick=()=>navigate(i+1);
+      home.append(option);
+    });
+    workspace.append(home);
+    let lastScroll=0;
+    function navigate(index, restore=false) {
+      const more=document.getElementById('more');
+      if (more) more.open=false;
+      if (!index && home.hidden) lastScroll=window.scrollY;
+      home.hidden=Boolean(index);
+      document.documentElement.classList.toggle('winter-at-home',!index);
+      if (!index) {
+        resume.hidden=admin ? !workspace.matches('.save-needed') && !workspace.querySelector('.review-state .error') :
+          !workspace.querySelector('#save-answers:enabled') && !document.querySelector('#parent-save-feedback.error');
+        heading.focus({preventScroll:true});
+      } else if (!restore) {
+        tabs.children[index-1]?.click();
+      }
+      sync();
+      window.scrollTo(0,restore?lastScroll:0);
+    }
+    resume.onclick=()=>navigate(-1,true);
     const svgNS='http://www.w3.org/2000/svg';
     [['ホーム','home'],...links].forEach(([label,icon],index)=>{
       const b=node('button');
@@ -411,21 +456,12 @@
       path.setAttribute('d',icons[icon]);
       svg.append(path);
       b.append(svg,node('span','',label));
-      b.onclick=()=>{
-        const more=document.getElementById('more');
-        if (more) more.open=false;
-        if (index) tabs.children[index-1]?.click();
-        else {
-          tabs.tabIndex=-1;
-          tabs.focus({preventScroll:true});
-        }
-        window.scrollTo(0,0);
-      };
+      b.onclick=()=>navigate(index);
       menu.append(b);
     });
     function sync() {
       [...menu.children].forEach((b,i)=>{
-        if (i && tabs.children[i-1]?.getAttribute('aria-pressed')==='true') b.setAttribute('aria-current','page');
+        if (home.hidden ? i && tabs.children[i-1]?.getAttribute('aria-pressed')==='true' : i===0) b.setAttribute('aria-current','page');
         else b.removeAttribute('aria-current');
       });
     }
@@ -442,7 +478,7 @@
     const admin=location.pathname.endsWith('admin.html');
     bottomMenu(admin);
     const link=document.createElement('a');
-    link.href=(admin?'parent':'admin')+'.html?sample=winter&v=dock1';
+    link.href=(admin?'parent':'admin')+'.html?sample=winter&v=home2';
     link.textContent=admin?'保護者画面へ':'管理者画面へ';
     banner.append(link);
     document.querySelector('main').prepend(banner);

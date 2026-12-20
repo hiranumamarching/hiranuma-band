@@ -116,3 +116,19 @@
 .fp-target { display:block; margin:8px 0; overflow-wrap:anywhere; }
 .winter-menu .family-day { scroll-margin-top:76px; }
 @media print { .fp-target { display:none; } }
+.winter-at-home body > header,
+.winter-at-home #workspace > :not(.winter-home):not(.winter-bottom),
+.winter-home[hidden] { display:none !important; }
+.winter-home { max-width:560px; margin:12px auto; }
+.winter-home h1 { margin:0 0 18px; font-size:1.45rem; color:var(--navy); outline:none; }
+.winter-home .home-choice {
+  width:100%; display:grid; grid-template-columns:34px 1fr auto;
+  align-items:center; gap:4px 10px; text-align:left; white-space:normal;
+  margin:0 0 12px; padding:16px 12px; border:1px solid #ccd6e8;
+  border-radius:15px; background:white; color:var(--navy);
+}
+.home-choice span { grid-row:1/3; font-size:1.5rem; }
+.home-choice strong { font-size:1.07rem; }
+.home-choice small { grid-column:2; font-size:.84rem; color:#465475; font-weight:500; }
+.home-choice::after { content:'›'; grid-column:3; grid-row:1/3; font-size:1.4rem; }
+.winter-home .home-resume { width:100%; margin-bottom:14px; background:#fff5de; color:#804000; white-space:normal; }
