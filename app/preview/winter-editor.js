@@ -170,6 +170,26 @@ window.editWinterStage = function({stations,layouts,apply,width=4}) {
   dialog.append(header,make('p','ドラッグか矢印で移動。別の楽器に重ねると位置を交換します。'),top,view.root,
     make('div','客席側','winter-front'),controls,message,bar);
   dialog.oncancel=e=>{e.preventDefault();cancel();};
-  dialog.onclose=()=>dialog.remove();
+  // Mobile keyboards can shrink only the visual viewport.
+  const viewport=window.visualViewport;
+  function keepNameVisible() {
+    if (document.activeElement!==name) return;
+    window.requestAnimationFrame?.(()=>{
+      if (!dialog.open || document.activeElement!==name) return;
+      const box=dialog.getBoundingClientRect(), field=name.getBoundingClientRect();
+      const top=Math.max(box.top,viewport?.offsetTop||0)+8;
+      const bottom=Math.min(box.bottom,viewport?viewport.offsetTop+viewport.height:innerHeight)-8;
+      if (field.bottom>bottom) dialog.scrollTop+=field.bottom-bottom;
+      else if (field.top<top) dialog.scrollTop+=field.top-top;
+    });
+  }
+  name.addEventListener('focus',keepNameVisible);
+  window.addEventListener('resize',keepNameVisible);
+  viewport?.addEventListener('resize',keepNameVisible);
+  dialog.onclose=()=>{
+    window.removeEventListener('resize',keepNameVisible);
+    viewport?.removeEventListener('resize',keepNameVisible);
+    dialog.remove();
+  };
   document.body.append(dialog);draw();dialog.showModal();
 };

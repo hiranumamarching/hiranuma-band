@@ -49,5 +49,5 @@
 .winter-board .stage-map span.current {background:#075b49}
 .stage-frame {position:absolute;top:0;bottom:0;box-sizing:border-box;border:2px solid var(--navy);border-radius:6px;background:#2339850a;pointer-events:none}
 .base-dialog .base-notice {color:#79420a;min-height:1.9rem}
-.base-actions {position:sticky;bottom:0;z-index:3;padding:8px 0 max(8px,env(safe-area-inset-bottom));background:white;border-top:1px solid var(--line)}
+.base-actions {padding:8px 0 max(8px,env(safe-area-inset-bottom));background:white;border-top:1px solid var(--line)}
 .base-actions button.primary {flex:1}
