@@ -103,10 +103,7 @@ window.PracticeMusic=(()=>{
   }
   function open(tab,day){
     if(document.querySelector('dialog.music'))return;
-    const children=role==='parent'?(sample.homeData().data.members||[]):[];
-    let child=children.find(m=>m.子どもID===sample.person)||children[0];
-    const partFor=()=>read().parts?.[child?.子どもID||role]??(child?(Number(child.子どもID.replace(/\D/g,''))||1)-1:0)%3;
-    let part=partFor();
+    let filter=0;
     const box=el('dialog','music');
     box.setAttribute('aria-label','楽譜と基礎練習');
     const head=el('header'), main=el('div','music-body');
@@ -117,7 +114,7 @@ window.PracticeMusic=(()=>{
     function reset(title){
       heading.textContent=title;main.replaceChildren();main.scrollTop=0;
     }
-    function preview(i){
+    function preview(i,part,scroll=main.scrollTop){
       reset(titles(i,part));
       const canvas=sheet(i,part);
       const link=el('a','music-download','楽譜をダウンロード（PNG）');
@@ -126,7 +123,9 @@ window.PracticeMusic=(()=>{
       const image=el('img');
       image.src=link.href;
       image.alt=canvas.getAttribute('aria-label');
-      main.append(button('‹ 一覧に戻る',draw,'music-back'),image,link,
+      main.append(button('‹ 一覧に戻る',()=>{draw();main.scrollTop=scroll;},'music-back'));
+      group(parts,part,p=>preview(i,p,scroll),'表示するパート');
+      main.append(image,link,
         el('p','','スマホで保存できないときは、画像を長押ししてください。'));
       box.querySelector('.music-back').focus({preventScroll:true});
     }
@@ -150,7 +149,8 @@ window.PracticeMusic=(()=>{
         if(i%3===0)main.append(el('h3','',tabs[i/3]));
         const field=el('label','music-check'),check=el('input');check.type='checkbox';check.checked=ids.has(i);
         check.onchange=()=>check.checked?ids.add(i):ids.delete(i);
-        field.append(check,document.createTextNode(titles(i,part)));main.append(field);
+        const name=i<3?titles(i,0):titles(i,0)+'（ドラムは'+titles(i,1)+'）';
+        field.append(check,document.createTextNode(name));main.append(field);
       });
       main.append(button('この端末に保存',()=>{
         const d=read();d.days={...d.days,[day.予定ID]:[...ids]};
@@ -164,28 +164,45 @@ window.PracticeMusic=(()=>{
       if(sessions.length)select('練習日',[['','すべての教材'],...sessions.map(s=>[s.予定ID,label(s)])],day?.予定ID||'',v=>{
         day=sessions.find(s=>s.予定ID===v);draw();
       });
-      if(children.length)select('お子さん',children.map(m=>[m.子どもID,m.氏名]),child.子どもID,v=>{
-        child=children.find(m=>m.子どもID===v);part=partFor();draw();
-      });
-      group(parts,part,i=>{
-        part=i;const d=read();d.parts={...d.parts,[child?.子どもID||role]:part};write(d);draw();
-      },'パート');
       if(!day)group(tabs,tab,i=>{tab=i;draw();},'教材の種類');
+      group(['すべて',...parts],filter,i=>{filter=i;draw();},'パート');
+      const visible=filter?[filter-1]:parts.map((_,i)=>i);
       const ids=day?assigned(day):pieces.map((_,i)=>i);
-      if(day&&!ids.length)main.append(el('p','','この日の教材はまだ登録されていません。'));
-      tabs.forEach((name,t)=>{
-        if(!day&&t!==tab)return;
-        const rows=pieces.map((_,i)=>i).filter(i=>ids.includes(i)&&Math.floor(i/3)===t);
-        if(day&&rows.length)main.append(el('h3','',name));
-        for(const i of rows){
-          const row=button('',()=>preview(i),'music-row');
-          const info=el('span');info.append(el('strong','',titles(i,part)),el('small','',parts[part]+'　♩ = '+pieces[i][1]+'　4小節'));
-          row.append(info,el('span','','開く ›'));main.append(row);
-        }
-      });
       if(day&&role==='admin')main.append(button('この日の教材を変更',edit,'music-edit'));
+      if(day&&!ids.length)main.append(el('p','','この日の教材はまだ登録されていません。'));
+      const songs=ids.filter(i=>i<3).sort();
+      const basics=ids.filter(i=>i>=3).sort();
+      if((day||tab===0)&&songs.length){
+        if(day)main.append(el('h3','',tabs[0]));
+        for(const i of songs){
+          const card=el('section','music-piece');
+          const title=el('div');
+          title.append(el('strong','',titles(i,0)),el('small','','♩ = '+pieces[i][1]+'　4小節'));
+          const actions=el('div','part-actions');
+          for(const p of visible){
+            const b=button(parts[p]+' ›',()=>preview(i,p));
+            b.setAttribute('aria-label',titles(i,0)+' '+parts[p]+'の楽譜を開く');
+            actions.append(b);
+          }
+          card.append(title,actions);main.append(card);
+        }
+      }
+      if((day||tab===1)&&basics.length){
+        if(day)main.append(el('h3','',tabs[1]));
+        for(const p of visible){
+          const card=el('section','music-piece');
+          card.append(el('strong','',parts[p]));
+          for(const i of basics){
+            const row=button('',()=>preview(i,p),'music-row');
+            row.append(el('span','',titles(i,p)),el('span','','♩ = '+pieces[i][1]+'　›'));
+            row.setAttribute('aria-label',parts[p]+' '+titles(i,p)+'を開く');
+            card.append(row);
+          }
+          main.append(card);
+        }
+      }
       if(day)main.append(button('すべての教材を見る',()=>{day=null;draw();},'music-back'));
-      main.append(el('p','','見本の教材です。パートの選択と練習日の設定はこの端末だけに保存されます。'));
+      main.append(el('p','','見本の教材です。練習日の設定はこの端末だけに保存されます。'));
     }
     document.body.append(box);draw();box.showModal();
   }

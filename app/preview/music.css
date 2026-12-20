@@ -13,10 +13,17 @@ dialog.music[open]{display:flex;flex-direction:column}
 .music select{display:block;width:100%;margin-top:4px;min-height:44px;font-size:16px;padding:6px;border:1px solid #b6c8d4;background:white;color:#142c46;border-radius:9px}
 .music .music-group button{color:#2b475a;background:white;border:1px solid #b6c8d4}
 .music .music-group button[aria-pressed=true]{background:#076a61;color:white;border-color:#076a61}
-.music .music-group:last-of-type button[aria-pressed=true]{background:#203768;border-color:#203768}
-.music button.music-row{display:flex;text-align:left;align-items:center;justify-content:space-between;gap:6px;background:white;border-radius:12px;border:1px solid #d0e1eb;color:#183354;padding:12px}
-.music-row small{display:block;font-weight:500;color:#506679;font-size:13px;margin-top:3px}
-.music-row span+span{flex:none;color:#08695f;font-weight:700;font-size:14px}
+.music .music-group[aria-label="教材の種類"] button[aria-pressed=true]{background:#203768;border-color:#203768}
+.music .music-group button{padding:7px 2px;font-size:14px;white-space:nowrap;min-width:0}
+.music-piece{background:white;border:1px solid #d0e1eb;border-radius:14px;padding:12px;margin:0;color:#183354}
+.music-piece>div,.music button.music-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.music-piece small{font-size:13px;color:#52657b}
+.music-piece .part-actions{margin-top:10px}
+.music .part-actions button{flex:1;background:#eff8f7;color:#055d56;border:1px solid #bddfd9;border-radius:10px;font-weight:700;min-height:44px;padding:6px 2px;font-size:15px}
+.music button.music-row{width:100%;text-align:left;min-height:46px;border:0;border-top:1px solid #dfebef;background:white;color:#183354;border-radius:0;padding:8px 0;font-size:15px}
+.music-piece>strong{display:block;margin-bottom:8px;color:#076a61}
+.music-row span+span{flex:none;color:#08695f;font-size:13px}
+@media(max-width:360px){.music .music-body{padding:10px}.music .music-group{gap:3px}.music-piece{padding:9px}.music-piece small{font-size:11px}}
 .music p{margin:0;font-size:13px;color:#52657b;line-height:1.6}
 .music img{display:block;width:100%;height:auto;border-radius:10px}
 .music-download{display:block;border-radius:12px;background:#076a61;color:white;text-align:center;font-weight:700;text-decoration:none;padding:14px 4px}

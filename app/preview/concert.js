@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','music1');
+      query.set('v','music2');
       item.href=file+'?'+query;
     }
     roles.append(item);
