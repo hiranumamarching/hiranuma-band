@@ -518,13 +518,13 @@
   }
   function dayLabel(date) {
     if (!date) return '日付未定';
-    const d = new Date(date + 'T12:00:00');
-    return (d.getMonth()+1) + '/' + d.getDate() + '（' + '日月火水木金土'[d.getDay()] + '）';
+    return MonthView.date(date).label;
   }
   function showPlanList() {
     const previous = selectedPlan;
     selectedPlan = null; tab = 'plan'; render();
     const row = previous && $('plan-' + previous);
+    if (row?.closest('.month-row')) row.closest('.month-row').open=true;
     if (row && row.getClientRects().length) { row.focus(); row.scrollIntoView({block:'nearest'}); }
     else $('panel').scrollIntoView();
   }
@@ -574,6 +574,23 @@
     }
     return box;
   }
+  function missingFamilies() {
+    const families=new Map();
+    const days=new Map(data.shared.sessions.map(s=>[s['予定ID'],s]));
+    for (const saved of savedSessions.values()) {
+      const s=days.get(saved['予定ID'])||saved;
+      const date=s['日付'];
+      if (s['月ID']!==monthId || date<MonthView.today()) continue;
+      participationSummary(s,data,(id,name,part)=>{
+        if (!families.has(id)) families.set(id,{name:name||'家庭名未設定',days:new Map()});
+        const dates=families.get(id).days;
+        if (!dates.has(date)) dates.set(date,new Set());
+        dates.get(date).add(part);
+      });
+    }
+    return families;
+  }
+  window.WinterSample.badgeCount=()=>missingFamilies().size;
   function renderPlan() {
     const panel = $('panel'), list = sessions();
     const selected = list.find(s => s['予定ID'] === selectedPlan);
@@ -606,17 +623,14 @@
     const rows = list.map(agendaInfo).filter(({s,issues,pending}) => planFilter === 'すべて' ||
       (planFilter === '練習' && ['自主練','通常練習'].includes(s['種別'])) ||
       (planFilter === '本番' && s['種別'] === '本番') || (planFilter === '要確認' && (issues.length || pending)));
-    const past = el('details',undefined,'agenda-past');
-    const earlier = rows.filter(({s}) => s['日付'] < todayKey);
-    past.append(el('summary','過去の予定（' + earlier.length + '件）'));
-    past.open = pastOpen || (earlier.length === rows.length && monthId < todayKey.slice(0,7));
-    past.addEventListener('toggle', () => { if (past.isConnected && earlier.length !== rows.length) pastOpen = past.open; });
     if (!rows.length) panel.append(el('p','該当する予定はありません。'));
     for (const info of rows) {
-      const row = agendaRow(info, todayKey);
-      (info.s['日付'] < todayKey ? past : panel).append(row);
+      const {s,open,pending}=info;
+      const needs=pending && s['日付']>=todayKey;
+      const label=!open.length?'休み':needs?'未回答あり':s['日付']<todayKey?'終了':'回答済';
+      panel.append(MonthView.fold(s,agendaRow(info,todayKey),label,needs,s['確定状態']!=='公開'?'下書き':''));
     }
-    if (earlier.length) panel.append(past);
+    panel.append(MonthView.reminder(missingFamilies(),monthId,currentMonth()?.['保護者入力締切']));
   }
   function agendaRow({s,open,issues,stats}, todayKey) {
     const id = s['予定ID'], type = s['種別'], event = type === '本番';

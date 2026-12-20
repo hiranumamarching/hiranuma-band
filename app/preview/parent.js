@@ -2,7 +2,7 @@
 (() => {
   const api = BandAPI.create('k');
   const $ = id => document.getElementById(id);
-  const state = { data: undefined, monthId: window.WinterSample?.ownFamily ? window.WinterSample.demoMonth : '', guardianId: '', tab: window.WinterSample && !window.WinterSample.ownFamily?'card':'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: window.WinterSample?.person||'', cardSession: '', openSessions: new Set() };
+  const state = { data: undefined, monthId: window.WinterSample?.demoMonth || '', guardianId: '', tab: window.WinterSample && !window.WinterSample.ownFamily && window.WinterSample.view!=='answer'?'card':'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: window.WinterSample?.person||'', cardSession: '', openSessions: new Set() };
   const tabs = [['input', '出欠・当番回答'], ['share', '予定を見る'], ['guide', '当番・本番ガイド'], ['card', '個人カード']];
   const attendanceKey = (memberId, sessionId) => `${memberId}|${sessionId}`;
   const offerKey = (guardianId, sessionId) => `${guardianId}|${sessionId}`;
@@ -59,6 +59,12 @@
     return [['morning','午前'],['afternoon','午後']].filter(([key]) =>
       s['種別'] === '本番' || isOpen(s,key === 'morning' ? 'am' : 'pm'));
   }
+  window.WinterSample.badgeCount=()=>inputSessions().filter(s=>{
+    if (isAllDayRest(s)||s['日付']<MonthView.today()) return false;
+    const offer=state.data.dutyOffers.find(o=>o['予定ID']===s['予定ID']&&o['保護者ID']===state.guardianId);
+    return dutySlots(s).some(([,label])=>answer(offer?.[label+'可否'])===undefined) ||
+      members().some(m=>childSlots(s).some(([key])=>existingAttendance(m['子どもID'],s['予定ID'])[key]===undefined));
+  }).length;
   function progress(s) {
     const answered = members().filter(m => completeAttendance(m['子どもID'],s)).length;
     const offer = offerValue(state.guardianId,s['予定ID']);
@@ -251,6 +257,24 @@
           schedule.replaceWith(times,open,fold); fold.append(schedule);
         } else card.append(open);
       });
+      const cards=[...panel.children];
+      days.forEach((s,i)=>{
+        const card=cards[i],rest=isAllDayRest(s),past=s['日付']<MonthView.today();
+        const dirty=[...state.attendance.keys(),...state.offers.keys()].some(key=>key.endsWith('|'+s['予定ID']));
+        const missing=!rest&&!progress(s).complete;
+        const status=rest?'休み':dirty?'未保存':missing?(past?'終了':'未回答'):'回答済';
+        if (!rest) {
+          const go=button(missing?'この日の出欠・当番を回答':'回答を確認・変更',()=>{
+            showPast=past;
+            switchTab('input');
+            const target=[...panel.querySelectorAll('.family-day')].find(n=>n.dataset.id===s['予定ID']);
+            target?.scrollIntoView({block:'start'});
+          },undefined,'primary');
+          card.prepend(go);
+        }
+        const hint=card.querySelector('.my-duty')?'当番あり':'';
+        panel.append(MonthView.fold(s,card,status,!past&&missing,hint));
+      });
       panel.prepend(monthPicker());
     } else if (state.tab === 'guide') renderGuide(panel);
     else renderCards(panel);
@@ -338,6 +362,7 @@
     const day = dateLabel(s['日付']);
     const info = event && state.data.events.find(e=>e['予定ID']===sid);
     const card = el('article',undefined,'card family-day');
+    card.dataset.id=sid;
     const title = el('div',undefined,'day-heading');
     const status = el('strong');
     title.append(el('h2',day),el('span',s['種別'],'badge'),status);

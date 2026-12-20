@@ -130,16 +130,17 @@
     row.focus({preventScroll:true});
     row.scrollIntoView({block:'center'});
   }
+  window.WinterSample.badgeCount=()=>monthSessions().filter(s=>!past(s)&&slots(s).some(k=>!existingValue(s['予定ID'],k))).length;
   function schedule(wrap,sessions) {
     if (sessions.some(s=>s['確定状態']!=='公開')) wrap.append(el('p','「候補」はまだ決定していない日程です。','muted'));
-    for (const s of [...sessions.filter(s=>!past(s)),...sessions.filter(past)]) {
+    for (const s of sessions) {
       const event=eventFor(s);
       const place=id=>state.data.places.find(p=>p['場所ID']===id)?.['名称'] || '未定';
       const live=s['確定状態']==='公開';
       const card=el('article',undefined,'card teacher-info');
       const cancelled=!isPracticeSlot(s,'am') && !isPracticeSlot(s,'pm') || s['種別']==='本番' && s['実施有無_am']==='なし';
       card.append(el('span',cancelled?'中止・休み':live?'公開済み':'候補（未確定）',cancelled || !live?'teacher-status tentative':'teacher-status'),
-        el('h2',s['日付']+'　'+(event?.['本番名'] || s['種別'])));
+        el('h2',MonthView.date(s['日付']).label+'　'+(event?.['本番名'] || s['種別'])));
       if (!cancelled) {
         card.append(el('p',(s['開始']||'未定')+' 〜 '+(s['終了']||'未定')+'　'+(event?event['会場']||'会場未定':place(s['場所ID']))));
         if (s['集合'] || s['解散']) card.append(el('p','集合 '+(s['集合']||'未定')+'　解散 '+(s['解散']||'未定')));
@@ -157,7 +158,10 @@
           selectView(2); $(s['予定ID']+'-concert')?.scrollIntoView();
         }));
       }
-      wrap.append(card);
+      const required=slots(s), missing=required.some(k=>!answer(s,k));
+      const dirty=required.some(k=>currentValue(s['予定ID'],k)!==undefined);
+      const label=cancelled?'休み':dirty?'未保存':past(s)?'終了':!required.length?'回答不要':missing?'未回答':'回答済';
+      wrap.append(MonthView.fold(s,card,label,missing&&!past(s),live?'':'候補'));
     }
   }
   function teacherLayout(layout) {

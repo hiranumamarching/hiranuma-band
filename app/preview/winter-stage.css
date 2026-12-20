@@ -191,3 +191,40 @@
   .own-answer header .eyebrow { display:none; }
   .own-answer .answer-context { margin:4px 0; }
 }
+.winter-bottom button { position:relative; }
+.winter-bottom .missing-badge:not([hidden]) {
+  position:absolute; left:calc(50% + 5px); top:0; background:#c8233f; color:white;
+  font:bold 12px/18px system-ui; min-width:18px; padding:0 4px; border-radius:16px;
+  box-shadow:0 0 0 2px white; text-align:center;
+}
+#workspace .month-row,#workspace .reminder {
+  min-width:0; margin:7px 0; padding:0; border:1px solid #d4dfed;
+  border-radius:12px; background:white; scroll-margin-top:112px;
+}
+#workspace .month-row > summary {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto 12px; min-height:56px;
+  align-items:center; padding:9px 12px; gap:9px; color:#1b2c54; list-style:none;
+  font-weight:700; font-size:clamp(13px,3.8vw,16px); cursor:pointer;
+}
+.month-head::-webkit-details-marker { display:none; }
+#workspace .month-row > summary::after { content:'⌄'; transform:translateY(-2px); font-size:18px; }
+#workspace .month-row[open] > summary { background:#edf3ff; border-radius:12px 12px 0 0; }
+#workspace .month-row[open] > summary::after { transform:rotate(180deg); }
+.month-head time { font-variant-numeric:tabular-nums; }
+.month-head .saturday { color:#164dae; }
+.month-head .holiday { color:#ba2644; }
+.month-kind small { display:block; color:#945009; }
+.month-result { color:#55647e; background:#eef1f6; font-size:.78rem; border-radius:12px; padding:4px 8px; }
+.month-result.needs { color:#b01330; background:#ffe9ee; }
+.month-result.done { color:#006445; background:#dff6ed; }
+#workspace .month-row > .card { border:0; margin:0; box-shadow:none; }
+#workspace .reminder { padding:0 12px; overflow-wrap:anywhere; }
+#workspace .reminder summary { cursor:pointer; color:#1e3889; font-weight:700; padding:14px 0; }
+.reminder button { background:#126947; border-radius:10px; color:white; padding:10px; min-height:44px; margin:4px 6px 4px 0; }
+.reminder p,.remind-entry span { font-size:.87rem; color:#465777; }
+.remind-entry { display:grid; gap:5px; border-top:1px solid #dbe2ef; padding:10px 0; }
+.remind-box textarea { width:100%; font-size:16px; height:230px; padding:9px; line-height:1.5; }
+@media(max-width:370px) {
+  #workspace .month-row > summary { gap:4px; padding:8px 6px; }
+  .month-result { font-size:11px; padding:4px; }
+}

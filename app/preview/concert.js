@@ -19,7 +19,7 @@
       item.setAttribute('aria-current','page');
       if (ownFamily) item.textContent='保護者（自分）';
     } else {
-      const query=new URLSearchParams({v:'home2',view:'home'});
+      const query=new URLSearchParams({v:'month1',view:'home'});
       if (adminPage && role==='parent') {
         item.id='my-family-link';
         item.append(node('small','','自分の出欠・当番'));
@@ -565,6 +565,15 @@
           deadline?'回答締切 '+deadline:'回答する',1,'attention');
         else status.append(node('p','dash-done',resume.hidden?'この月の今後の予定に未回答はありません':'入力内容を保存してください'));
       }
+      const familyCount=admin && sample.badgeCount();
+      if (familyCount) {
+        const remind=card('この月の未回答',familyCount+'家庭　一覧・LINE文面','',1);
+        remind.onclick=()=>{
+          navigate(1);
+          const panel=document.getElementById('reminder');
+          if (panel) {panel.open=true;panel.scrollIntoView({block:'start'});}
+        };
+      }
       status.append(news);
       if (admin) {
         const settings=card('保護者の回答締切',deadline||'設定なし','',3);
@@ -620,7 +629,16 @@
       b.onclick=()=>navigate(index);
       menu.append(b);
     });
+    const badge=node('span','missing-badge');
+    badge.setAttribute('aria-hidden','true');
+    menu.children[1].append(badge);
     function sync() {
+      if (!workspace.hidden) {
+        const count=sample.badgeCount();
+        badge.hidden=!count;
+        badge.textContent=String(count);
+        menu.children[1].setAttribute('aria-label',links[0][0]+(count?' 未回答'+count+(admin?'家庭':'日'):''));
+      }
       [...menu.children].forEach((b,i)=>{
         if (home.hidden ? i && tabs.children[i-1]?.getAttribute('aria-pressed')==='true' : i===0) b.setAttribute('aria-current','page');
         else b.removeAttribute('aria-current');
@@ -629,7 +647,8 @@
     new MutationObserver(sync).observe(tabs,{childList:true,subtree:true,attributeFilter:['aria-pressed']});
     workspace.append(menu);
     document.documentElement.classList.add('winter-menu');
-    if (teacher || (!ownFamily && (params.get('view')==='home' || (!params.has('view') && !params.has('back') && !params.has('person'))))) navigate(0); else sync();
+    if (params.get('view')==='monthly' && !ownFamily) navigate(admin?1:2);
+    else if (teacher || (!ownFamily && (params.get('view')==='home' || (!params.has('view') && !params.has('back') && !params.has('person'))))) navigate(0); else sync();
   }
   window.WinterSample={ownFamily,demoMonth,returnTab,stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{

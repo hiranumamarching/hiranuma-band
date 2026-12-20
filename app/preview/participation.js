@@ -1,6 +1,6 @@
 'use strict';
 // 出欠は子ども単位、当番回答は家庭単位、割当は保護者単位。
-function participationSummary(session, data) {
+function participationSummary(session, data, onMissing) {
   const yes = v => [true, 'true', 1, '1', '○'].includes(v);
   const no = v => [false, 'false', 0, '0', '×'].includes(v);
   const active = key => data.masters[key].filter(x => yes(x['在籍']));
@@ -23,6 +23,8 @@ function participationSummary(session, data) {
     const present = [], absent = [], pending = [];
     for (const child of children) {
       const value = attendance.get(child['子どもID'])?.[field];
+      if (onMissing && !yes(value) && !no(value) && families.has(child['家庭ID']))
+        onMissing(child['家庭ID'],families.get(child['家庭ID']),label+'の出欠');
       (yes(value) ? present : no(value) ? absent : pending).push(child['氏名']);
     }
     const assigned = new Set(assignments.filter(d => event || String(d['区分']).startsWith('午後-') === (key === 'pm')).map(d => d['保護者ID']));
@@ -36,6 +38,7 @@ function participationSummary(session, data) {
       if (yes(value) || no(value)) pending.delete(guardians.get(id)['家庭ID']);
       if (yes(value)) candidates.add(id);
     }
+    if (onMissing) for (const id of pending) onMissing(id,families.get(id),label+'の当番');
     return {label, pending:[...pending].map(id => families.get(id) || '家庭名未設定'),
       candidates:[...candidates].map(id => guardians.get(id)['表示名'])};
   });
