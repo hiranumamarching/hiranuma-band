@@ -4,7 +4,7 @@ window.PracticeMusic=(()=>{
   const role=location.pathname.split('/').pop().split('.')[0];
   const key='hiranuma.music.v1.'+(sample.trial?'trial':'winter');
   const parts=['金管','ドラム','鍵盤'];
-  const tabs=['楽譜一覧','基礎練習一覧'];
+  const tabs=['曲','基礎練習'];
   const pieces=[
     ['朝のパレード',96,'0244 5321 2345 4210','一拍ずつはっきりと、行進するように。'],
     ['風のステップ',112,'2421 0210 2342 1210','小節の最初をそろえよう。'],
@@ -87,10 +87,7 @@ window.PracticeMusic=(()=>{
     return canvas;
   }
   let auto=false;
-  function home(status){
-    const links=el('div','music-links');
-    tabs.forEach((title,i)=>links.append(button(title+'  ›',()=>open(i))));
-    status.append(links);
+  function openRequested(){
     const url=new URL(location.href), target=url.searchParams.get('music');
     if(!auto&&['scores','basics','day'].includes(target)){
       auto=true;
@@ -158,7 +155,7 @@ window.PracticeMusic=(()=>{
       },'primary'),button('キャンセル',draw));
     }
     function draw(){
-      reset(day?'この日の教材':'練習の教材');
+      reset(day?'この日の教材':'楽譜一覧');
       const sessions=dates();
       if(day&&!sessions.includes(day)&&!sessions.some(s=>s.予定ID===day.予定ID))sessions.push(day);
       if(sessions.length)select('練習日',[['','すべての教材'],...sessions.map(s=>[s.予定ID,label(s)])],day?.予定ID||'',v=>{
@@ -213,5 +210,5 @@ window.PracticeMusic=(()=>{
       }catch{ /* 保存が無効なブラウザでは変更なし */ }
     });
   });
-  return {home,dayLink};
+  return {openRequested,dayLink,show:()=>open(0)};
 })();

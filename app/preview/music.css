@@ -1,5 +1,6 @@
-.music-links,.music-group{display:flex;gap:6px;min-width:0}
-.music-links button,.music-group button,button.music-day{flex:1;font-weight:700;border:1px solid #99c9c4;background:#e8f7f4;color:#075953;padding:8px 4px;font-size:15px;min-height:46px}
+.winter-menu .winter-bottom:has(.open-scores){grid-template-columns:repeat(5,minmax(0,1fr))}
+.music-group{display:flex;gap:6px;min-width:0}
+.music-group button,button.music-day{flex:1;font-weight:700;border:1px solid #99c9c4;background:#e8f7f4;color:#075953;padding:8px 4px;font-size:15px;min-height:46px}
 button.music-day{display:block;width:calc(100% - 20px);margin:10px}
 dialog.music{width:min(96vw,520px);max-width:96vw;max-height:94dvh;border:0;border-radius:18px;background:#f6f9fb;color:#19334a;padding:0;overflow:hidden}
 dialog.music[open]{display:flex;flex-direction:column}
@@ -30,3 +31,8 @@ dialog.music[open]{display:flex;flex-direction:column}
 .music .music-back{background:none;border:none;color:#075e57;font-weight:700;min-height:44px}
 .music .music-check{display:flex;align-items:center;gap:12px;padding:8px;background:white;border-radius:10px;min-height:44px}
 .music-check input{width:22px;height:22px;accent-color:#076a61;margin:0}
+@media(max-width:420px){
+  .winter-menu .winter-bottom:has(.open-scores){grid-template-columns:1fr 1.25fr 1.05fr .85fr .85fr}
+  .winter-menu .winter-bottom button>span:first-of-type{white-space:nowrap}
+  .winter-menu .winter-bottom .missing-badge:not([hidden]){left:calc(50% + 8px);top:-3px}
+}

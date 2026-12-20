@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','music2');
+      query.set('v','music4');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -464,6 +464,7 @@
       date:'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2',
       answer:'M5 4h14v17H5ZM9 4V2h6v2M8 12l3 3 5-6',
       music:'M9 17V6l11-3v11M9 9l11-3M9 17a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0M20 14a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0',
+      scores:'M3 3h18v18H3ZM7 8h10M7 12h10M7 16h5',
       manage:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7ZM14 10h4v4h-4ZM7 16h4v4H7Z'
     };
     const links=teacher ? [['参加可否','answer'],['予定確認','date'],['本番','music']] : admin ? [['予定・当番','date'],['本番準備','music'],['管理','manage']] :
@@ -579,7 +580,7 @@
           if (panel) {panel.open=true;panel.scrollIntoView({block:'start'});}
         };
       }
-      PracticeMusic.home(status);
+      PracticeMusic.openRequested();
       status.append(news);
       if (admin) {
         const settings=card('保護者の回答締切',deadline||'設定なし','',3);
@@ -622,7 +623,7 @@
     if (teacher) resume.textContent='未保存の回答があります。参加可否に戻る';
     resume.onclick=()=>teacher ? navigate(1) : navigate(-1,true);
     const svgNS='http://www.w3.org/2000/svg';
-    [['ホーム','home'],...links].forEach(([label,icon],index)=>{
+    [['ホーム','home'],...links,['楽譜','scores']].forEach(([label,icon],index)=>{
       const b=node('button');
       b.type='button';
       const svg=document.createElementNS(svgNS,'svg');
@@ -632,7 +633,11 @@
       path.setAttribute('d',icons[icon]);
       svg.append(path);
       b.append(svg,node('span','',label));
-      b.onclick=()=>navigate(index);
+      if(icon==='scores'){
+        b.className='open-scores';
+        b.setAttribute('aria-haspopup','dialog');
+        b.onclick=PracticeMusic.show;
+      }else b.onclick=()=>navigate(index);
       menu.append(b);
     });
     const badge=node('span','missing-badge');
@@ -646,7 +651,7 @@
         menu.children[1].setAttribute('aria-label',links[0][0]+(count?' 未回答'+count+(admin?'家庭':'日'):''));
       }
       [...menu.children].forEach((b,i)=>{
-        if (home.hidden ? i && tabs.children[i-1]?.getAttribute('aria-pressed')==='true' : i===0) b.setAttribute('aria-current','page');
+        if (home.hidden ? i && i<=links.length && tabs.children[i-1]?.getAttribute('aria-pressed')==='true' : i===0) b.setAttribute('aria-current','page');
         else b.removeAttribute('aria-current');
       });
     }
