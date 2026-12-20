@@ -1,0 +1,25 @@
+.music-links,.music-group{display:flex;gap:6px;min-width:0}
+.music-links button,.music-group button,button.music-day{flex:1;font-weight:700;border:1px solid #99c9c4;background:#e8f7f4;color:#075953;padding:8px 4px;font-size:15px;min-height:46px}
+button.music-day{display:block;width:calc(100% - 20px);margin:10px}
+dialog.music{width:min(96vw,520px);max-width:96vw;max-height:94dvh;border:0;border-radius:18px;background:#f6f9fb;color:#19334a;padding:0;overflow:hidden}
+dialog.music[open]{display:flex;flex-direction:column}
+.music::backdrop{background:#112642ad}
+.music header{display:flex;align-items:center;justify-content:space-between;position:static;padding:10px 14px;gap:6px;background:white;color:inherit;border-bottom:1px solid #d9e4ed}
+.music header button{flex:none}
+.music h2,.music h3{font-size:18px;margin:0}
+.music h3{font-size:15px;margin:6px 0 0}
+.music-body{overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px}
+.music label{font-size:14px;color:#354e64;font-weight:600;margin:0}
+.music select{display:block;width:100%;margin-top:4px;min-height:44px;font-size:16px;padding:6px;border:1px solid #b6c8d4;background:white;color:#142c46;border-radius:9px}
+.music .music-group button{color:#2b475a;background:white;border:1px solid #b6c8d4}
+.music .music-group button[aria-pressed=true]{background:#076a61;color:white;border-color:#076a61}
+.music .music-group:last-of-type button[aria-pressed=true]{background:#203768;border-color:#203768}
+.music button.music-row{display:flex;text-align:left;align-items:center;justify-content:space-between;gap:6px;background:white;border-radius:12px;border:1px solid #d0e1eb;color:#183354;padding:12px}
+.music-row small{display:block;font-weight:500;color:#506679;font-size:13px;margin-top:3px}
+.music-row span+span{flex:none;color:#08695f;font-weight:700;font-size:14px}
+.music p{margin:0;font-size:13px;color:#52657b;line-height:1.6}
+.music img{display:block;width:100%;height:auto;border-radius:10px}
+.music-download{display:block;border-radius:12px;background:#076a61;color:white;text-align:center;font-weight:700;text-decoration:none;padding:14px 4px}
+.music .music-back{background:none;border:none;color:#075e57;font-weight:700;min-height:44px}
+.music .music-check{display:flex;align-items:center;gap:12px;padding:8px;background:white;border-radius:10px;min-height:44px}
+.music-check input{width:22px;height:22px;accent-color:#076a61;margin:0}

@@ -683,6 +683,7 @@
     }, '予定の詳細');
     views.className = 'agenda-filters plan-views';
     card.append(head, views);
+    PracticeMusic.dayLink(card,s);
     if (planView === 'edit') {
       card.append(sessionCard(s));
       if (newSessionIds.has(s['予定ID'])) card.append(sessionRemoveButton(s));

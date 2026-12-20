@@ -25,6 +25,7 @@ window.MonthView=(()=>{
     if(hint) name.append(el('small','',hint));
     top.append(time,name,el('span','month-result'+(warning?' needs':'')+(status==='回答済'?' done':''),status));
     wrap.append(top,content);
+    PracticeMusic.dayLink(wrap,s);
     return wrap;
   }
   function reminder(families,month,deadline) {

@@ -36,6 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
+      query.set('v','music1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -578,6 +579,7 @@
           if (panel) {panel.open=true;panel.scrollIntoView({block:'start'});}
         };
       }
+      PracticeMusic.home(status);
       status.append(news);
       if (admin) {
         const settings=card('保護者の回答締切',deadline||'設定なし','',3);

@@ -373,6 +373,7 @@
     const hours = s['開始'] || s['終了'] ? (s['開始']||'未定')+'–'+(s['終了']||'未定') : '時刻未定';
     card.append(el('div',hours+'　'+(event?info?.['会場']||'会場未定':placeName(s)),'where'),
       el('div','集合 '+(s['集合']||'未定')+'　解散 '+(s['解散']||'未定')+(s[meeting]?'　集合場所 '+placeName(s,meeting):''),'when'));
+    PracticeMusic.dayLink(card,s);
     const slots = dutySlots(s);
     const table = el('table',undefined,'responses');
     table.setAttribute('aria-label',day+'の出欠と当番');
