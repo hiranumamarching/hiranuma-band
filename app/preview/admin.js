@@ -1333,23 +1333,53 @@
       script.append(part);
     }
     if (!mcIndex) script.append(el('p', '当日のMCは登録されていません。'));
+    const maps = el('article', undefined, 'child-sheet child-maps');
+    const songs = session['予定ID'] === 'WINTER-SHOW' ? stage.filter(item => item.kind === '曲') : [];
+    songs.forEach((song, index) => {
+      const layout = data.layouts.find(l => l.active !== false && l.sessionId === session['予定ID'] && l.id === song.stage.layoutId);
+      const part = el('section', undefined, 'song-map');
+      const heading = el('div', undefined, 'child-head');
+      heading.append(el('strong', event['本番名'] || '本番'), el('span', '配置図　'+(index+1)+' / '+songs.length));
+      const board = window.WinterSample.fixedBoard(layout);
+      const assigned = layout?.items.some(p => p.kind === 'person');
+      part.append(heading, el('h2', (index+1)+'曲目　'+(song.title || '曲名未定')), board,
+        el('div', assigned ? '— は担当者が入っていない楽器です。' : '担当未設定　楽器の位置だけを表示しています。', 'map-key'));
+      maps.append(part);
+    });
     const modes = el('div', undefined, 'child-modes');
     modes.setAttribute('role', 'group');
     modes.setAttribute('aria-label', '印刷する内容');
     const dayNote = note.textContent;
-    function show(mode) {
-      sheet.hidden = mode === 'mc';
-      script.hidden = mode === 'day';
-      note.textContent = sheet.hidden ? '話す人とセリフをタップして直せます。変更はこの用紙だけに反映され、戻ると消えます。' : dayNote;
-      for (const b of modes.children) b.setAttribute('aria-pressed', String(b.value === mode));
+    const parts = [['day','当日の流れ',sheet], ['mc','MC台本',script]];
+    if (songs.length) parts.push(['layout','配置図',maps]);
+    const all = button('すべて選択', () => {
+      for (const input of modes.querySelectorAll('input')) input.checked = true;
+      refresh();
+    });
+    function refresh() {
+      const inputs = [...modes.querySelectorAll('input')];
+      parts.forEach(([, , section], i) => { section.hidden = !inputs[i].checked; });
+      const empty = inputs.every(input => !input.checked);
+      bar.lastElementChild.disabled = empty;
+      all.disabled = inputs.every(input => input.checked);
+      note.textContent = empty ? '印刷するものを選んでください。' :
+        !sheet.hidden ? dayNote : !script.hidden ? '話す人とセリフをタップして直せます。変更はこの用紙だけに反映され、戻ると消えます。' :
+        '曲順に全曲の配置図を印刷します。下が客席側です。';
     }
-    for (const [value, label] of [['day','当日の流れ'], ['mc','MC台本'], ['both','両方']]) {
-      const choice = button(label, () => show(value));
-      choice.value = value;
-      modes.append(choice);
+    for (const [value, label] of parts) {
+      const option = el('label');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.value = value;
+      input.checked = value === initialMode;
+      input.addEventListener('change', refresh);
+      option.append(input, label);
+      modes.append(option);
     }
-    show(initialMode);
+    modes.append(all);
+    refresh();
     page.append(bar, modes, note, sheet, script);
+    if (parts.length === 3) page.append(maps);
     document.body.append(page);
     document.body.classList.add('printing-children');
     document.addEventListener('keydown', escape);
@@ -1673,10 +1703,11 @@
         body.append(more);
       }
     }
-    const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout, view === 'stage' ? 'mc' : 'day'), undefined, 'child-open');
+    const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout, view === 'stage' ? 'mc' : view === 'layout' ? 'layout' : 'day'), undefined, 'child-open');
     function draw() {
-      handout.textContent = view === 'stage' ? 'MC台本を印刷' : '子ども用プリント';
-      handout.hidden = !window.WinterSample || view === 'layout' || reordering || selectedTimelineItems.has(sessionId);
+      handout.textContent = view === 'stage' ? 'MC台本を印刷' : view === 'layout' ? '配置図を印刷' : '子ども用プリント';
+      const canPrintMaps = sessionId === 'WINTER-SHOW' && timeline.some(t => t['有効'] !== false && t['日区分'] !== '前日' && t.scope === 'ステージ進行' && t['種別'] === '曲');
+      handout.hidden = !window.WinterSample || (view === 'layout' && !canPrintMaps) || reordering || selectedTimelineItems.has(sessionId);
       tabsBox.replaceChildren(pills([['day','当日の流れ'],['stage','曲・MC'],['layout','配置図']],view,id=>{
         view=id; eventViews.set(sessionId,id); select(null);
       },'本番画面の切替'));
