@@ -53,3 +53,43 @@
   #tabs.winter-family { display:none; }
   .teacher-card { margin-block:4px; }
 }
+
+.tp-open { width:100%; margin-bottom:8px; }
+.teacher-printing > :not(.tp),.tp-page[hidden] { display:none !important; }
+.tp { margin:auto; padding:0 10px 22px; max-width:780px; overflow-wrap:anywhere; }
+.tp-actions { display:flex; justify-content:space-between; position:sticky; z-index:10; top:0; background:var(--bg); padding:8px 0; }
+.tp-options p { margin:4px 0; }
+.tp-options small { color:var(--muted); }
+.tp-choices { display:grid; grid-template-columns:1.2fr 1fr .9fr; gap:5px; }
+.tp-options label { display:flex; margin:0; min-height:44px; align-items:center; gap:5px; font-size:.87rem; cursor:pointer; }
+.tp-choices label { justify-content:center; background:white; border:1px solid var(--line); border-radius:10px; }
+.tp-choices label:has(:checked) { color:var(--navy); border-color:currentColor; }
+.tp-options input { width:17px; height:17px; min-height:0; margin:0; accent-color:var(--navy); flex:none; }
+.tp-options summary { color:var(--navy); font-weight:600; padding:12px 0; cursor:pointer; }
+.tp-page { background:white; margin-top:12px; padding:15px; line-height:1.45; }
+.tp-page h2 { margin:6px 0 12px; padding-bottom:6px; border-bottom:2px solid; font-size:1.2em; }
+.tp-page h3 { margin:12px 0 4px; font-size:1.06em; break-after:avoid; }
+.tp-row { display:grid; grid-template-columns:4.4em 1fr; padding:4px 0; border-bottom:1px solid #ccd1db; break-inside:avoid; }
+.tp-mc { border-left:3px solid; padding-left:10px; margin:14px 0; break-inside:avoid; }
+.tp-mc p { white-space:pre-wrap; font-size:1.1em; line-height:1.55; margin:4px 0; }
+.tp-step { font-weight:700; border-bottom:1px solid; padding:5px 0; break-inside:avoid; }
+@media print {
+  @page { size:A4 portrait; margin:13mm; }
+  body.teacher-printing,.tp,.tp-page { padding:0; margin:0; max-width:none; color:black; background:white; }
+  .tp-actions,.tp-options,.tp .stage-hint,.tp .stage-map { display:none !important; }
+  .tp-page { font-size:12pt; line-height:1.3; }
+  .tp-page:not([hidden]) ~ .tp-page:not([hidden]) { break-before:page; }
+  .tp-row { padding:2px 0; }
+  .tp .winter-board { container-type:normal; background:white; color:black; border-color:#555; break-inside:avoid; }
+  .tp .stage-pane { overflow:visible; }
+  .tp .winter-grid { min-width:0 !important; }
+  .tp .winter-grid .winter-place { color:black; border:1px solid #555; }
+  .tp .winter-instrument { font-size:11pt; }
+  .tp .winter-name { font-size:14pt; }
+}
+@media print {
+  .tp-mc p { font-size:16pt; line-height:1.55; }
+  .tp .tp-map { break-inside:avoid; }
+  .tp .tp-map:not([hidden]) ~ .tp-map:not([hidden]) { break-before:auto; padding-top:9mm; }
+  .tp .tp-map .winter-grid { grid-auto-rows:auto; }
+}

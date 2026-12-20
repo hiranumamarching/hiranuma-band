@@ -134,6 +134,132 @@
       wrap.append(card);
     }
   }
+  async function openPrint(id,trigger) {
+    trigger.disabled=true;
+    try {
+      // Refresh published material without clearing any unsaved availability.
+      const latest=await api.request('teacher_bootstrap');
+      if (!trigger.isConnected) return;
+      const data=latest.performances;
+      const s=latest.sessions.find(r=>r['予定ID']===id);
+      const event=data.events.find(r=>r['予定ID']===id);
+      if (!s || !event || s['実施有無_am']==='なし') throw Error('本番が中止または非公開になりました。');
+      printPreview(s,event,data,trigger);
+    } catch(error) {
+      message('印刷用の内容を開けません。'+error.message,true);
+      $('message').scrollIntoView();
+    } finally { trigger.disabled=false; }
+  }
+  function printPreview(s,event,data,trigger) {
+    const id=s['予定ID'], top=window.scrollY;
+    const stage=data.stageItems.filter(t=>t.sessionId===id && t.day!=='前日').sort(BandShared.stageOrder);
+    const layouts=data.layouts.filter(l=>l.sessionId===id);
+    const root=el('section',undefined,'tp');
+    const controls=el('div',undefined,'tp-actions');
+    const close=()=>{
+      document.removeEventListener('keydown',escape);
+      root.remove();
+      document.body.classList.remove('teacher-printing');
+      trigger.focus({preventScroll:true}); window.scrollTo(0,top);
+    };
+    const escape=e=>{if(e.key==='Escape')close();};
+    const back=button('‹ 戻る',close);
+    const print=button('印刷・PDF保存',()=>window.print(),undefined,'primary');
+    controls.append(back,print);
+    const options=el('section',undefined,'tp-options');
+    const title=event['本番名']||'本番';
+    options.append(el('strong',title),el('p','印刷する内容を選んでください。'));
+    const choices=el('div',undefined,'tp-choices');
+    const status=el('small');
+    status.setAttribute('role','status');
+    options.append(choices);
+    root.append(controls,options);
+    const sheets=[];
+    function choice(parent,text) {
+      const label=el('label'),input=el('input');
+      input.type='checkbox'; input.checked=true;
+      label.append(input,el('span',text));parent.append(label);
+      return input;
+    }
+    function sheet(name,check) {
+      const page=el('article',undefined,'tp-page');
+      page.append(el('small',s['日付']+'　'+title+'　｜　先生用・見本'),el('h2',name));
+      sheets.push({page,check});root.append(page);
+      return page;
+    }
+    function row(parent,key,body) {
+      const line=el('div',undefined,'tp-row');
+      line.append(el('strong',key),el('span',body||'未定'));parent.append(line);
+    }
+    const day=sheet('当日の流れ',choice(choices,'当日の流れ'));
+    const place=data.places.find(p=>p['場所ID']===s['場所ID']);
+    row(day,'集合',[s['集合']||'時刻未定',place?.['名称']||'場所未定'].join('　'));
+    row(day,'本番',(s['開始']||'未定')+' 〜 '+(s['終了']||'未定')+'　'+(event['会場']||'会場未定'));
+    row(day,'解散',s['解散']);
+    const items=data.daySchedule.filter(t=>t['予定ID']===id && t['日区分']!=='前日').sort(BandShared.compareTimeline);
+    if (items.length) day.append(el('h3','タイムテーブル'));
+    for (const t of items) row(day,t['時刻']||'未定',[t['内容']||t['種別'],BandShared.timelinePlace(t,data.places)].filter(Boolean).join('　／　'));
+    if (stage.length) day.append(el('h3','ステージの順番'));
+    const script=stage.some(t=>t.kind==='MC') ? sheet('MC台本',choice(choices,'MC台本')) : null;
+    let song=0,mc=0;
+    const maps=[];
+    for (const t of stage) {
+      if (t.kind==='MC') {
+        const cue='MC '+(++mc);
+        const label=window.WinterSample?.mcLines.find(c=>c.id===t.id && c.text===t.title)?.label;
+        const who=t.stage.speakerNames.join('、')||'担当未定';
+        row(day,cue,[label,who].filter(Boolean).join('　'));
+        const part=el('section',undefined,'tp-mc');
+        part.append(el('strong',cue+'　'+who),el('p',t.title||'台本未入力'));
+        script.append(part);
+      } else {
+        const key=t.kind==='曲'? (++song)+'曲目':t.kind;
+        row(day,key,t.title);
+        if (script) script.append(el('div',key+'　'+t.title,'tp-step'));
+        if (t.kind==='曲') {
+          const layout=layouts.find(l=>l.id===t.stage.layoutId);
+          if (layout || (window.WinterSample && id==='WINTER-SHOW')) maps.push({name:key+'　'+t.title,layout});
+        }
+      }
+    }
+    for (const layout of layouts) if (!maps.some(m=>m.layout===layout)) maps.push({name:layout.name,layout});
+    if (maps.length) {
+      const all=choice(choices,'配置図');
+      const list=el('details'),summary=el('summary');
+      list.append(summary);options.append(list);
+      const checks=maps.map(({name,layout})=>{
+        const check=choice(list,name);
+        const map=sheet('配置図　'+name,check);
+        if (window.WinterSample && id==='WINTER-SHOW') {
+          map.classList.add('tp-map');
+          map.append(window.WinterSample.fixedBoard(layout));
+          map.append(el('small',layout?.items.some(i=>i.kind==='person')?'— は担当者が未設定の楽器です。':'担当未設定のため楽器の位置のみ表示しています。'));
+        } else {
+          BandShared.renderLayout(map,layout);
+          map.querySelector('.layout-controls')?.remove();
+        }
+        return check;
+      });
+      all.onchange=()=>checks.forEach(c=>{c.checked=all.checked;});
+      function countMaps() {
+        const count=checks.filter(c=>c.checked).length;
+        all.checked=count===checks.length;
+        all.indeterminate=count>0 && count<checks.length;
+        summary.textContent='配置図を曲ごとに選ぶ（'+count+' / '+checks.length+'）';
+      }
+      options.addEventListener('change',countMaps);countMaps();
+    }
+    options.append(status);
+    function update() {
+      for (const {page,check} of sheets) page.hidden=!check.checked;
+      print.disabled=!sheets.some(s=>s.check.checked);
+      status.textContent=print.disabled?'印刷する項目を選んでください。':'下のプレビューを確認して「印刷・PDF保存」を押します。';
+    }
+    options.addEventListener('change',update);update();
+    document.addEventListener('keydown',escape);
+    document.body.append(root);document.body.classList.add('teacher-printing');
+    back.focus({preventScroll:true});window.scrollTo(0,0);
+  }
   function concerts(wrap) {
     const data=state.data.performances;
     const shows=state.data.sessions.filter(eventFor).sort((a,b)=>b['日付'].localeCompare(a['日付']));
@@ -148,6 +274,8 @@
       card.append(el('p','集合 '+(s['集合']||'未定')+'　開演 '+(s['開始']||'未定')+'　解散 '+(s['解散']||'未定')));
       const stage=data.stageItems.filter(t=>t.sessionId===id).sort(BandShared.stageOrder);
       const layouts=data.layouts.filter(l=>l.sessionId===id);
+      const print=button('流れ・MC・配置図を印刷',()=>openPrint(id,print),undefined,'primary tp-open');
+      card.append(print);
       function fold(title) {
         const box=el('details',undefined,'teacher-fold');
         box.append(el('summary',title)); card.append(box); return box;
