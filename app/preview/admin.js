@@ -1235,7 +1235,7 @@
     return event;
   }
   const selectedEvents = new Map();
-  function openHandout(session, event, timeline, trigger) {
+  function openHandout(session, event, timeline, trigger, initialMode) {
     const page = el('section', undefined, 'child-print');
     const bar = el('div', undefined, 'child-controls');
     const sheet = el('article', undefined, 'child-sheet');
@@ -1311,7 +1311,45 @@
       row(sheet, song ? (++number)+'曲目' : item.kind, mc ? cue?.label || 'お話' : item.title, song ? 'child-song' : 'child-cue');
     }
     if (!stage.length) row(sheet, '曲順', '未定');
-    page.append(bar, note, sheet);
+    const script = el('article', undefined, 'child-sheet child-script');
+    script.append(head.cloneNode(true), el('h1', 'MC台本'), el('div', when+'　'+(event['本番名'] || '本番名未定')));
+    let mcIndex = 0, songIndex = 0;
+    for (const item of stage) {
+      if (item.kind !== 'MC') {
+        const label = item.kind === '曲' ? (++songIndex)+'曲目' : item.kind;
+        script.append(el('div', label+'　'+(item.title || '未定'), 'script-step'));
+        continue;
+      }
+      const part = el('section', undefined, 'script-part');
+      const original = window.WinterSample.mcLines.find(c => c.id === item.id && c.text === item.title);
+      const title = 'MC '+(++mcIndex);
+      const heading = el('h2', title+(original ? '　'+original.label : ''));
+      const who = editable(item.stage.speakerNames.join('、'), title+'の話す人');
+      const speaker = el('div', '話す人　', 'script-speaker');
+      speaker.append(who);
+      const lines = editable(item.title || '（台本未入力）', title+'のセリフ');
+      lines.className = 'script-lines';
+      part.append(heading, speaker, lines);
+      script.append(part);
+    }
+    if (!mcIndex) script.append(el('p', '当日のMCは登録されていません。'));
+    const modes = el('div', undefined, 'child-modes');
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', '印刷する内容');
+    const dayNote = note.textContent;
+    function show(mode) {
+      sheet.hidden = mode === 'mc';
+      script.hidden = mode === 'day';
+      note.textContent = sheet.hidden ? '話す人とセリフをタップして直せます。変更はこの用紙だけに反映され、戻ると消えます。' : dayNote;
+      for (const b of modes.children) b.setAttribute('aria-pressed', String(b.value === mode));
+    }
+    for (const [value, label] of [['day','当日の流れ'], ['mc','MC台本'], ['both','両方']]) {
+      const choice = button(label, () => show(value));
+      choice.value = value;
+      modes.append(choice);
+    }
+    show(initialMode);
+    page.append(bar, modes, note, sheet, script);
     document.body.append(page);
     document.body.classList.add('printing-children');
     document.addEventListener('keydown', escape);
@@ -1635,9 +1673,10 @@
         body.append(more);
       }
     }
-    const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout), undefined, 'child-open');
+    const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout, view === 'stage' ? 'mc' : 'day'), undefined, 'child-open');
     function draw() {
-      handout.hidden = !window.WinterSample || view !== 'day' || reordering || selectedTimelineItems.has(sessionId);
+      handout.textContent = view === 'stage' ? 'MC台本を印刷' : '子ども用プリント';
+      handout.hidden = !window.WinterSample || view === 'layout' || reordering || selectedTimelineItems.has(sessionId);
       tabsBox.replaceChildren(pills([['day','当日の流れ'],['stage','曲・MC'],['layout','配置図']],view,id=>{
         view=id; eventViews.set(sessionId,id); select(null);
       },'本番画面の切替'));
