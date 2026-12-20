@@ -223,6 +223,7 @@
       message(error.message || '接続に失敗しました。再読み込みして確認してください。', true);
     } finally { busy = false; $('workspace').disabled = false; $('connect').disabled = false; if (data) updateSaveState(); }
   }
+  let repeatOpened=false;
   async function load() {
     const next = await api.request('admin_bootstrap'); if(next.performanceVersion !== 2) throw new Error('保存APIの更新が必要です。旧APIへの保存を停止しました。管理者に確認してください。'); data = next; rosterDraft = buildRosterDraft();
     protectedTimes.clear(); practiceNotices.clear(); practiceSlotDrafts.clear();
@@ -233,6 +234,9 @@
     data.sessions.forEach(session => protectedTimes.set(session['予定ID'], new Set(timeFields.filter(key => session[key] !== undefined && session[key] !== ''))));
     Object.values(dirty).forEach(set => set.clear()); monthDirty = false; rosterDirty = false; deadlineDraft = undefined;
     $('connection').hidden = true; $('workspace').hidden = false; render();
+    if (new URLSearchParams(location.search).get('copy')==='1' && !repeatOpened) {
+      repeatOpened=true; repeatURL(); openRepeat();
+    }
   }
   const myFamilyLink=$('my-family-link');
   if (myFamilyLink) myFamilyLink.addEventListener('click',()=>{
@@ -623,7 +627,7 @@
     panel.append(nav);
     const create = el('div', undefined, 'agenda-create');
     create.append(button('＋ 日程を追加', openSessionAdd, undefined, 'primary'), button('月間一括作成', openSaturdayPicker));
-    panel.append(create);
+    panel.append(create,repeatButton());
     if (!list.length) { panel.append(el('p','この月の予定はまだありません。土曜練習は「月間一括作成」でまとめて追加できます。','muted')); return; }
     const filters = ['すべて','練習','本番','要確認'];
     const bar = pills(filters.map(f => [f,f]), planFilter, f => {
@@ -1429,8 +1433,40 @@
     back.focus({preventScroll:true});
   }
 
+  function repeatButton() {
+    return button('前年の本番から作る', openRepeat, undefined, 'repeat-start');
+  }
+  function repeatURL(date) {
+    const url=new URL(location.href);
+    url.searchParams.delete('copy');
+    if(date) { url.searchParams.set('month',monthKey(date)); url.searchParams.set('back','event'); }
+    if(location.protocol!=='file:') history.replaceState(history.state,'',url);
+  }
+  function openRepeat() {
+    if (hasChanges()) return message('先に編集中の変更を保存してください。',true);
+    const places=data.masters.places.filter(placeIsActive);
+    RepeatEvent.open(data,places,draft=>{
+      if (hasChanges()) return message('先に編集中の変更を保存してください。',true);
+      const next=monthKey(draft.date);
+      if(next!==monthId && !switchMonth(next)) return;
+      const session=createSession({date:draft.date,type:'本番'},places);
+      session.場所ID=draft.place;
+      if(draft.times) timeFields.forEach(k=>{session[k]=draft.times[k]||'';});
+      const id=session.予定ID, {layouts,rows}=draft.build(id);
+      stageSessions([session]);
+      Object.assign(eventFor(session),{本番名:draft.name,会場:draft.venue});
+      dirty.events.add(id);
+      data.layouts.push(...layouts);
+      data.timelineItems.push(...rows);
+      layouts.forEach(l=>dirty.layouts.add(l.id));
+      rows.forEach(t=>dirty.timelineItems.add(t.項目ID));
+      repeatURL(draft.date);
+      openEventSchedule(session);
+      showResult('複製しました。日時・会場・担当を確認し、「下書きを保存」を押してください。');
+    });
+  }
   function renderEvent() {
-    if (!requireMonth()) return;
+    $('panel').append(repeatButton());
     const panel = $('panel'); const candidates = eventSessions();
     const actions = el('div', undefined, 'event-links');
     const back = button('‹ 予定一覧に戻る', showPlanList);
