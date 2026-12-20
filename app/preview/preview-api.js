@@ -1606,7 +1606,31 @@ h.admin('admin_save_layouts',{records:[{id:'PREVIEW-L1',sessionId:id,name:'曲A�
 h.admin('admin_save_timeline_items',{records:[{ '項目ID':'PREVIEW-T1','予定ID':id,'日区分':'当日','時刻':'','並び順':1,scope:'ステージ進行','種別':'曲','内容':'見本の曲A','担当':'M001','有効':true,stageJSON:'{"layoutId":"PREVIEW-L1","changes":"変更なし"}'},{'項目ID':'PREVIEW-T2','予定ID':id,'日区分':'当日','並び順':2,scope:'ステージ進行','種別':'MC','内容':'見本のあいさつ','有効':true,stageJSON:'{"speakers":["M001"],"microphones":[{"label":"マイク1","from":"G001","to":"M001"}]}'},{'項目ID':'PREVIEW-T3','予定ID':id,'日区分':'当日','並び順':3,scope:'ステージ進行','種別':'曲','内容':'見本の曲B','有効':true,stageJSON:'{"layoutId":"PREVIEW-L2","changes":"右へ移動"}'},{'項目ID':'PREVIEW-D1','予定ID':id,'日区分':'当日','時刻':'09:30','並び順':1,scope:'当日進行','種別':'予定','内容':'架空の集合確認','場所ID':'P001','有効':true}]});
 h.admin('admin_publish_month',{monthId:month});return h;}
 let h;let storageError='';try{const saved=localStorage.getItem(KEY);h=saved?restore(saved):initial();}catch(e){h=initial();storageError='端末内の保存データを読めませんでした。変更を保存する前に確認してください。';}
-window.BandAPI={create(role){return{hasToken:true,endpoint:'架空データ・このブラウザー内保存',configure(){throw Error('プレビューから外部サービスへ接続できません。');},forget(){},async request(action,payload={}){
+// Winter preview only. Keep review text out of public sessions and event records.
+const reviewKey = id => 'WINTER_REVIEW:'+id;
+function saveReview(id, values, expected) {
+  if (storageError) throw Error('保存データを読み込めません。');
+  let current;
+  try {
+    const raw = localStorage.getItem(KEY);
+    current = raw ? JSON.parse(raw) : JSON.parse(snapshot(h));
+  } catch (_) { throw Error('端末の保存データを確認してください。'); }
+  const props = new Map(current.properties);
+  const key = reviewKey(id);
+  if (props.get(key) !== (expected && JSON.stringify(expected))) {
+    throw Error('別画面で更新されました。入力を控えてから再読み込みしてください。');
+  }
+  const next = Object.values(values).some(v => v.trim()) ? {...values} : undefined;
+  if (next) props.set(key, JSON.stringify(next));
+  else props.delete(key);
+  current.properties = [...props];
+  try { localStorage.setItem(KEY, JSON.stringify(current)); }
+  catch (_) { throw Error('ブラウザーの空き容量と保存設定を確認してください。'); }
+  if (next) h.properties.set(key, JSON.stringify(next));
+  else h.properties.delete(key);
+  return next;
+}
+window.BandAPI={create(role){return{...(window.WinterSample && role==='a'?{saveReview}:{}),hasToken:true,endpoint:'架空データ・このブラウザー内保存',configure(){throw Error('プレビューから外部サービスへ接続できません。');},forget(){},async request(action,payload={}){
 let saved;try{saved=localStorage.getItem(KEY);if(saved)h=restore(saved);}catch(e){throw Error('端末内の保存データを読み取れません。初期状態へ戻す操作で復旧できます。');}
 const before=snapshot(h);const auth=role==='a'?{a:h.properties.get('ADMIN_TOKEN')}:role==='k'?{k:h.context.readTable_('m_households')[window.WinterSample?.household || 0]['招待トークン']}:{t:h.context.readTable_('m_teachers')[0]['招待トークン']};
 if(action==='save_parent_month'&&role==='k'){const sheet=h.sheets.get('duty_offers');for(const key of ['午前可否','午後可否'])if(!sheet.rows[0].includes(key))sheet.rows[0].push(key);}
@@ -1624,6 +1648,13 @@ const request={...payload,...auth,action};
 const saveBase=window.WinterSample && role==='a' && action==='admin_save_layouts' && payload.winterBase;
 delete request.winterBase;
 const result=h.post(request);if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
+if (window.WinterSample && role==='a' && action==='admin_bootstrap') {
+  result.data.reviews = Object.create(null);
+  for (const session of result.data.sessions) {
+    const id = session['予定ID'], raw = h.properties.get(reviewKey(id));
+    if (raw) result.data.reviews[id] = JSON.parse(raw);
+  }
+}
 if(saveBase) h.properties.set('WINTER_STAGE',JSON.stringify(saveBase));
 if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card'].includes(action))
   window.WinterSample.loadBase(h.properties.get('WINTER_STAGE'));

@@ -1503,6 +1503,77 @@
     dialog.append(inspect,review,button('キャンセル',()=>dialog.close()));
     dialog.addEventListener('close',()=>{generation++;prepared=null;dialog.remove();},{once:true});document.body.append(dialog);dialog.showModal();
   }
+  const reviewDrafts = new Map();
+  function eventReview(session, event) {
+    const id = session['予定ID'];
+    const fields = [
+      ['good','良かった点','うまくいった準備や、当日の動き'],
+      ['improve','反省点・改善点','困ったことと、次に変えたいこと'],
+      ['next','次回への引き継ぎ','次の担当者に伝えたい手順や注意点'],
+      ['memo','その他メモ','会場や持ち物についての覚え書きなど']
+    ];
+    const box = el('section', undefined, 'event-review');
+    box.append(el('h2','本番の振り返り'), el('p','運営用・このブラウザーに自動保存。保護者・先生の画面や配布プリントには載りません。','muted'));
+    const past = el('details');
+    past.append(el('summary','前回の振り返りを見る'));
+    const title = (event['本番名'] || '').trim();
+    const previous = data.sessions.filter(s => s['予定ID'] !== id && s['種別'] === '本番' &&
+      s['日付'] && s['日付'] < session['日付'] && title &&
+      data.events.some(e => e['予定ID'] === s['予定ID'] && e['本番名']?.trim() === title))
+      .sort((a,b) => b['日付'].localeCompare(a['日付']))
+      .find(s => data.reviews[s['予定ID']]);
+    let record;
+    if (previous) {
+      record = data.reviews[previous['予定ID']];
+      past.append(el('strong', previous['日付']+'　'+title));
+    } else if (id === 'WINTER-SHOW' && title === 'クリスマスコンサート（見本）') {
+      past.append(el('strong','前年の記入例（架空）'));
+      record = {good:'集合時に楽器ごとの担当を確認できた。', improve:'搬入口で台車が重なった。次回は運ぶ順番を決めておく。',
+        next:'会場に搬入口の利用時間を確認し、引率係にも伝える。', memo:'譜面を留めるクリップがあると便利。'};
+    } else past.append(el('p','同じ本番名で、今回より前の振り返りはありません。'));
+    if (record) for (const [key,label] of fields) {
+      if (record[key]) past.append(el('h3', label),el('p',record[key]));
+    }
+    const status = el('span');
+    status.setAttribute('role','status');
+    const retry = button('再保存', save);
+    retry.hidden = true;
+    const state = el('div', undefined, 'review-state');
+    state.append(status, retry);
+    box.append(past, state);
+    const draft = reviewDrafts.get(id) || {base:data.reviews[id], values:{...data.reviews[id]}};
+    function save() {
+      try {
+        const saved = api.saveReview(id, draft.values, draft.base);
+        if (saved) data.reviews[id] = saved;
+        else delete data.reviews[id];
+        draft.base = saved;
+        reviewDrafts.delete(id);
+        status.textContent = saved ? '保存済み' : '記入なし';
+        status.className = 'success';
+        retry.hidden = true;
+      } catch (error) {
+        reviewDrafts.set(id,draft);
+        status.textContent = '未保存　'+error.message;
+        status.className = 'error';
+        retry.hidden = false;
+      }
+    }
+    status.textContent = draft.base ? '保存済み' : '記入なし';
+    if (reviewDrafts.has(id)) save();
+    for (const [key,label,hint] of fields) {
+      const wrap = el('label',label);
+      const input = el('textarea');
+      input.rows = 3;
+      input.placeholder = hint;
+      input.value = draft.values[key] || '';
+      input.addEventListener('input', () => { draft.values[key] = input.value; save(); });
+      wrap.append(input);
+      box.append(wrap);
+    }
+    return box;
+  }
+
   function eventEditor(session) {
     const sessionId=session['予定ID'];const wrap=el('div',undefined,'event-workspace');const event=eventFor(session);
     wrap.id=`event-day-${sessionId}`;
@@ -1525,7 +1596,7 @@
     timeFields.forEach(key => essentials.append(field(key + '（未定可）', session[key], value => { session[key] = value; mark('sessions', sessionId); }, 'time')));
     heading.append(essentials, el('p', '時刻の空欄は「未定」で保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => { session[key] = ''; }); mark('sessions', sessionId); render(); }), placePicker(session, () => render()), field('共有備考', session['備考'], value => { session['備考'] = value; mark('sessions', sessionId); }, 'textarea'));
 
-    let view=eventViews.get(sessionId)||(['stage','layout'].includes(window.WinterSample?.view)?window.WinterSample.view:'day');
+    let view=eventViews.get(sessionId)||(['stage','layout','review'].includes(window.WinterSample?.view)?window.WinterSample.view:'day');
     const timeline=data.timelineItems.filter(item=>item['予定ID']===sessionId);
     const toolbar=el('div',undefined,'event-toolbar');const tabsBox=el('div',undefined,'event-view-tabs');const actions=el('div',undefined,'event-actions');const body=el('div');
     const rows=()=>timeline.filter(item=>item['有効']!==false && (view==='stage'?item.scope==='ステージ進行':item.scope!=='ステージ進行')).sort((a,b)=>(a['日区分']==='前日'?0:1)-(b['日区分']==='前日'?0:1)||(view==='stage'?Number(a['並び順']||0)-Number(b['並び順']||0):BandShared.compareTimeline(a,b)));
@@ -1707,8 +1778,11 @@
     function draw() {
       handout.textContent = view === 'stage' ? 'MC台本を印刷' : view === 'layout' ? '配置図を印刷' : '子ども用プリント';
       const canPrintMaps = sessionId === 'WINTER-SHOW' && timeline.some(t => t['有効'] !== false && t['日区分'] !== '前日' && t.scope === 'ステージ進行' && t['種別'] === '曲');
-      handout.hidden = !window.WinterSample || (view === 'layout' && !canPrintMaps) || reordering || selectedTimelineItems.has(sessionId);
-      tabsBox.replaceChildren(pills([['day','当日の流れ'],['stage','曲・MC'],['layout','配置図']],view,id=>{
+      handout.hidden = !window.WinterSample || view === 'review' || (view === 'layout' && !canPrintMaps) || reordering || selectedTimelineItems.has(sessionId);
+      const views = [['day','当日の流れ'],['stage','曲・MC'],['layout','配置図']];
+      if (window.WinterSample) views.push(['review','振り返り']);
+      tabsBox.classList.toggle('winter-views', Boolean(window.WinterSample));
+      tabsBox.replaceChildren(pills(views,view,id=>{
         view=id; eventViews.set(sessionId,id); select(null);
       },'本番画面の切替'));
       actions.replaceChildren(); body.replaceChildren(); status.textContent='';
@@ -1716,8 +1790,9 @@
       const current = items.find(item => item['項目ID'] === selectedTimelineItems.get(sessionId));
       basic.hidden = view !== 'day' || Boolean(current) || reordering;
       times.hidden = basic.hidden;
-      actions.hidden = view === 'layout';
-      if (view === 'layout') {
+      actions.hidden = view === 'layout' || view === 'review';
+      if (view === 'review') body.append(eventReview(session, event));
+      else if (view === 'layout') {
         if (window.WinterSample && sessionId==='WINTER-SHOW') {
           const songs=timeline.filter(t=>t['有効']!==false && t.scope==='ステージ進行' && t['種別']==='曲');
           body.append(window.WinterSample.songBoard(songs.map(stageDisplay),data.layouts,'',{
@@ -2116,7 +2191,7 @@
   $('reload').addEventListener('click', () => { if (!hasChanges() || confirm('未保存の変更を破棄して再読み込みしますか？')) run(load, '最新の状態を読み込みました。'); });
   $('forget').addEventListener('click', () => { if (!hasChanges() || confirm('未保存の変更を破棄して認証を解除しますか？')) { api.forget(); data = undefined; $('panel').replaceChildren(); $('workspace').hidden = true; message('認証を解除しました。再度利用するには管理者の招待URLから開いてください。'); } });
   $('connect').addEventListener('click', () => run(async () => { api.configure($('api-url').value.trim()); await load(); }, '接続しました。'));
-  window.addEventListener('beforeunload', e => { if (hasChanges()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (hasChanges() || reviewDrafts.size) { e.preventDefault(); e.returnValue = ''; } });
   if (!api.hasToken) message('管理者の招待URL（admin.html?a=…）から開いてください。', true);
   else if (!api.endpoint) { $('connection').hidden = false; message('初回の接続先を設定してください。'); }
   else run(load, '読み込みました。');

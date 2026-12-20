@@ -337,3 +337,16 @@
   .child-maps .winter-front { border-color:black; }
   .child-maps .winter-back, .child-maps .winter-front { font-size:10pt; }
 }
+
+.event-selector .event-view-tabs.winter-views .pills { grid-template-columns:1.28fr 1fr .85fr 1.08fr; }
+.event-selector .event-view-tabs.winter-views button { font-size:clamp(.75rem,3.5vw,.94rem); padding:6px 0; min-width:0; }
+.event-review { overflow-wrap:anywhere; }
+.event-review h2 { font-size:1.13rem; margin:12px 0 4px; }
+.event-review p { margin:4px 0 10px; font-size:.9rem; white-space:pre-wrap; }
+.event-review details { padding:0 12px; border-radius:10px; background:#eef2fc; }
+.event-review details[open] { padding-bottom:8px; }
+.event-review h3 { font-size:.95rem; margin:12px 0 0; }
+.event-review label { display:block; margin:0 0 14px; font-weight:700; }
+.event-review textarea { display:block; margin-top:5px; width:100%; font-size:16px; font-weight:400; line-height:1.45; padding:10px; resize:vertical; }
+.event-review .review-state { min-height:34px; display:flex; align-items:center; justify-content:flex-end; gap:8px; font-size:.86rem; }
+@media print { .event-review { display:none !important; } }
