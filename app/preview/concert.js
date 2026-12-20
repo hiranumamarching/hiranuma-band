@@ -289,7 +289,7 @@
     const section=node('section','card winter-switch');
     section.id='personal-layout';
     if (!list.length) { section.append(node('p','','曲の登録がありません。')); return section; }
-    const key=editor?'admin':'family';
+    const key=editor?'admin':'family-'+personId;
     const findLayout=t=>layouts.find(l=>l.active!==false&&l.sessionId===id&&l.id===t.stage.layoutId);
     const start=list.find(t=>t.id===selected.get(key)) || list.find(t=>t.id===params.get('song')) ||
       list.find(t=>personId && findLayout(t)?.items.some(p=>p.memberId===personId)) || list[0];
@@ -321,7 +321,7 @@
           return true;
         }
       });
-      section.append(open,result);
+      section.append(node('p','muted','楽器の位置は全曲共通です。担当者を変えるには、曲を選んで図の楽器をタップします。'),open,result);
     }
     section.append(node('h2','','曲ごとの立ち位置'),controls,display);
     const foot=node('details','family-notes');
@@ -387,16 +387,16 @@
   window.WinterSample={stageView,loadBase,songBoard,fixedBoard,seed,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
   document.addEventListener('DOMContentLoaded',()=>{
     const banner=document.createElement('div');
-    banner.className='card';
-    banner.textContent='冬の本番見本 ｜ 架空名・仮配置　';
+    banner.className='winter-demo';
+    banner.textContent='冬の見本・架空データ';
     const admin=location.pathname.endsWith('admin.html');
     const link=document.createElement('a');
-    link.href=(admin?'parent':'admin')+'.html?sample=winter&view=layout';
-    link.textContent=admin?'個人カードを見る':'配置図を編集';
+    link.href=(admin?'parent':'admin')+'.html?sample=winter&v=easy1';
+    link.textContent=admin?'保護者画面へ':'管理者画面へ';
     banner.append(link);
     document.querySelector('main').prepend(banner);
     document.querySelectorAll('a[href]').forEach(a=>{
-      if (/\/(admin|parent)\.html$/.test(a.pathname)) a.search='?sample=winter&view=layout';
+      if (a!==link && /\/(admin|parent)\.html$/.test(a.pathname)) a.search='?sample=winter&view=layout';
     });
   });
 })();

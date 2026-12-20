@@ -101,7 +101,8 @@
   const monthName = () => monthId.replace('-', '年') + '月';
   const sessionLabel = s => dayLabel(s['日付']) + ' ' + (s['種別'] === '本番' ? eventTitle(s) : s['種別']);
   const sharedNow = s => Boolean(data.shared?.sessions.some(row => row['予定ID'] === s['予定ID']));
-  const unpublished = () => sessions().filter(s => !newSessionIds.has(s['予定ID']) && !sharedNow(s));
+  const revised = s => window.WinterSample && sharedNow(s) && s['確定状態'] === '下書き';
+  const unpublished = () => sessions().filter(s => !newSessionIds.has(s['予定ID']) && (!sharedNow(s) || revised(s)));
   function scheduleChanged(s) {
     const id = s['予定ID'];
     return dirty.sessions.has(id) || dirty.selfPractice.has(id) || dirty.events.has(id)
@@ -117,8 +118,8 @@
   }
   function setBadge(badge,s) {
     const pending = scheduleChanged(s), live = sharedNow(s);
-    badge.className = 'schedule-state ' + (pending ? 'pending' : live ? 'live' : 'draft');
-    badge.textContent = pending ? '未保存' : !data.shared ? '公開状況不明' : live ? '公開中' : '下書き';
+    badge.className = 'schedule-state ' + (pending ? 'pending' : live && !revised(s) ? 'live' : 'draft');
+    badge.textContent = pending ? '未保存' : !data.shared ? '公開状況不明' : revised(s) ? '変更は未公開' : live ? '公開中' : '下書き';
   }
   function showResult(text) {
     const result = $('operation-result');
@@ -161,12 +162,15 @@
     const live = affected.filter(sharedNow);
     const lines = ['全タブの変更をまとめて保存します。'];
     if (affected.length) {
-      if (!data.shared) lines.push('現在の公開状況は不明です。公開中の予定は共有日程から外れます。');
+      if (window.WinterSample) {
+        if (live.length) lines.push('再公開するまで、保護者には変更前の内容が表示されます。個人カードの印刷も引き続きできます。');
+        if (live.length < affected.length) lines.push('新しい予定は出欠の回答画面にだけ表示されます。');
+      } else if (!data.shared) lines.push('現在の公開状況は不明です。公開中の予定は共有日程から外れます。');
       else if (live.length) lines.push('公開中の' + live.length + '件は共有日程から一時的に外れます。再表示には月の公開が必要です。');
       else lines.push('下記の予定は下書きになります。共有日程にはまだ表示されません。');
-      lines.push('出欠の回答画面には、下書きの予定も表示されます。');
+      if (!window.WinterSample) lines.push('出欠の回答画面には、下書きの予定も表示されます。');
     }
-    const targets = affected.map(s => sessionLabel(s) + (sharedNow(s) ? '　公開中 → 下書き' : '　→ 下書き'));
+    const targets = affected.map(s => sessionLabel(s) + (sharedNow(s) ? (window.WinterSample ? '　変更は未公開' : '　公開中 → 下書き') : '　→ 下書き'));
     if (rosterDirty || dirty.teachers.size || dirty.instruments.size) targets.push('名簿・楽器の変更');
     if (monthDirty) targets.push('月の設定');
     if (dirty.guideItems.size || dirty.annualEvents.size) targets.push('ガイド・本番候補');
@@ -175,6 +179,10 @@
     await run(async () => {
       await saveChanges();
       const left = unpublished().length;
+      if (window.WinterSample && left) {
+        showResult('下書きを保存しました。'+(unpublished().some(revised) ? '変更前の内容を公開中です。' : '')+'「公開内容を確認」から今月の予定を公開できます。');
+        return;
+      }
       showResult('保存しました。' + (left ? monthName() + 'の下書きは' + left + '件です。「公開内容を確認」で対象を確認できます。' : ''));
     }, '');
   }
@@ -182,10 +190,11 @@
     if (!data) return;
     const changed = hasChanges(), drafts = unpublished().length;
     const count = sessions().filter(s => !newSessionIds.has(s['予定ID'])).length;
-    const live = count - drafts;
+    const live = window.WinterSample ? sessions().filter(sharedNow).length : count - drafts;
+    const revisions = window.WinterSample && sessions().some(revised);
     $('month-title').textContent = monthName();
     $('save-state').textContent = (changed ? '未保存の変更あり\n' : '') + (!data.shared ? '公開状況を再確認' :
-      count ? '公開中 ' + live + '件' + (drafts ? ' ／ 下書き ' + drafts + '件' : '') : '保存済みの予定なし');
+      count ? '公開中 ' + live + '件' + (revisions ? ' ／ 未公開の変更 '+drafts+'件' : drafts ? ' ／ 下書き ' + drafts + '件' : '') : '保存済みの予定なし');
     $('workspace').classList.toggle('save-needed', changed);
     $('workspace').classList.toggle('event-view',tab === 'event');
 
@@ -1774,6 +1783,8 @@
         body.append(more);
       }
     }
+    const revisionNote = el('p','変更は未公開です。保護者には前回の内容を表示中です。','revision-note');
+    revisionNote.hidden = !revised(session);
     const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout, view === 'stage' ? 'mc' : view === 'layout' ? 'layout' : 'day'), undefined, 'child-open');
     function draw() {
       handout.textContent = view === 'stage' ? 'MC台本を印刷' : view === 'layout' ? '配置図を印刷' : '子ども用プリント';
@@ -1845,7 +1856,7 @@
       updateSaveState();
     }
     toolbar.append(tabsBox);
-    wrap.append(toolbar,times,handout,basic,actions,status,body);
+    wrap.append(toolbar,revisionNote,times,handout,basic,actions,status,body);
     draw();
     return wrap;
   }
@@ -2117,14 +2128,14 @@
     const panel = $('panel'), card = el('section',undefined,'card');
     const all = sessions(), drafts = unpublished(), items = missing();
     card.append(el('h2',monthName() + 'の共有日程'),
-      el('p','下書きのまま出欠を集められます。予定や当番が決まったら、先生・保護者の共有日程に月単位で公開します。','muted'));
+      el('p',window.WinterSample ? '新しい予定は下書きでも出欠を集められます。公開済みの予定は、再公開するまで変更前の内容が表示されます。' : '下書きのまま出欠を集められます。予定や当番が決まったら、先生・保護者の共有日程に月単位で公開します。','muted'));
     if (!data.shared) card.append(el('p','現在の公開状況を確認できません。再読み込みしてください。','warning'));
     else if (!all.length) card.append(el('p','公開する予定がありません。'));
     else if (hasChanges()) card.append(el('p','未保存の変更があります。先に画面の保存ボタンで保存してください。','warning'));
     else if (!drafts.length) card.append(el('p','全' + all.length + '件を公開中です。','success'));
     else {
-      card.append(el('p','下書き ' + drafts.length + '件を含む全' + all.length + '件が共有日程に表示されます。'));
-      for (const s of drafts) card.append(button(sessionLabel(s) + '　編集 ›',() => editSession(s, 'edit'),undefined,'draft-link'));
+      card.append(el('p',window.WinterSample ? '未公開の変更は'+drafts.length+'件です。今月の全'+all.length+'件をまとめて公開します。' : '下書き ' + drafts.length + '件を含む全' + all.length + '件が共有日程に表示されます。'));
+      for (const s of drafts) card.append(button(sessionLabel(s) + (revised(s) ? '　変更は未公開' : '') + '　編集 ›',() => editSession(s, 'edit'),undefined,'draft-link'));
     }
     if (items.length) {
       card.append(el('h3','公開するには次の項目を設定してください'));
@@ -2132,9 +2143,9 @@
       items.forEach(item => list.append(el('li',item))); card.append(list);
     }
     if (data.shared && drafts.length && !hasChanges()) {
-      const publish = button('公開する予定を確認',async () => {
+      const publish = button(window.WinterSample ? 'この月を公開する' : '公開する予定を確認',async () => {
         if (!await askAction(monthName() + 'を公開しますか？',
-          ['この月の全' + all.length + '件が対象です。以下の下書き' + drafts.length + '件も共有日程に表示されます。'],
+          [(window.WinterSample && drafts.some(revised) ? '変更前の内容が新しい内容に切り替わります。' : '')+'この月の全' + all.length + '件が対象です。以下の下書き' + drafts.length + '件も共有日程に表示されます。'],
           drafts.map(sessionLabel),'全' + all.length + '件を公開')) return;
         await run(async () => {
           await api.request('admin_publish_month',{monthId}); await load();

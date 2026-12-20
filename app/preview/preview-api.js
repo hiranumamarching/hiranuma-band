@@ -1630,6 +1630,43 @@ function saveReview(id, values, expected) {
   else h.properties.delete(key);
   return next;
 }
+// Keep the previous published rows only while a revision is being edited.
+// Reuse the normal household projection so membership and answers stay current.
+const publishedKey = 'WINTER_PUBLISHED_ROWS';
+const versionedTables = ['sessions','events','timeline_items','event_layouts','duty_assignments','session_selfpractice'];
+function trackPublished(before) {
+  const old = new Map(JSON.parse(before).sheets);
+  const rows = h.sheets.get('sessions').rows;
+  const key = rows[0].indexOf('予定ID'), status = rows[0].indexOf('確定状態');
+  const states = table => new Map(table.slice(1).map(row => [row[key], row[status]]));
+  const previous = states(old.get('sessions'));
+  const held = new Map(JSON.parse(h.properties.get(publishedKey) || '[]'));
+  for (const [id, state] of states(rows)) {
+    if (state !== '下書き') { held.delete(id); continue; }
+    if (previous.get(id) !== '公開' || held.has(id)) continue;
+    const tables = {};
+    for (const name of versionedTables) {
+      const source = old.get(name);
+      const column = source[0].indexOf('予定ID');
+      tables[name] = source.slice(1).filter(row => row[column] === id);
+    }
+    held.set(id, {tables, base:h.properties.get('WINTER_STAGE') || null});
+  }
+  if (held.size) h.properties.set(publishedKey, JSON.stringify([...held]));
+  else h.properties.delete(publishedKey);
+}
+function publishedCopy(raw) {
+  const held = new Map(JSON.parse(h.properties.get(publishedKey)));
+  const copy = restore(raw);
+  for (const name of versionedTables) {
+    const sheet = copy.sheets.get(name);
+    const column = sheet.rows[0].indexOf('予定ID');
+    sheet.rows = sheet.rows.filter((row,i) => !i || !held.has(row[column]));
+    for (const entry of held.values()) sheet.rows.push(...entry.tables[name]);
+  }
+  if (held.has('WINTER-SHOW')) copy.properties.set('WINTER_STAGE',held.get('WINTER-SHOW').base);
+  return copy;
+}
 window.BandAPI={create(role){return{...(window.WinterSample && role==='a'?{saveReview}:{}),hasToken:true,endpoint:'架空データ・このブラウザー内保存',configure(){throw Error('プレビューから外部サービスへ接続できません。');},forget(){},async request(action,payload={}){
 let saved;try{saved=localStorage.getItem(KEY);if(saved)h=restore(saved);}catch(e){throw Error('端末内の保存データを読み取れません。初期状態へ戻す操作で復旧できます。');}
 const before=snapshot(h);const auth=role==='a'?{a:h.properties.get('ADMIN_TOKEN')}:role==='k'?{k:h.context.readTable_('m_households')[window.WinterSample?.household || 0]['招待トークン']}:{t:h.context.readTable_('m_teachers')[0]['招待トークン']};
@@ -1647,17 +1684,22 @@ if(action==='admin_import_references' && role==='a'){
 const request={...payload,...auth,action};
 const saveBase=window.WinterSample && role==='a' && action==='admin_save_layouts' && payload.winterBase;
 delete request.winterBase;
-const result=h.post(request);if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
+const readPublic = window.WinterSample && h.properties.has(publishedKey) &&
+  ['parent_bootstrap','parent_card','admin_bootstrap'].includes(action);
+const visible = readPublic ? publishedCopy(before) : h;
+const result=(role === 'k' ? visible : h).post(request);if(!result.ok){h=restore(before);throw Object.assign(Error(result.message),{code:result.error});}
 if (window.WinterSample && role==='a' && action==='admin_bootstrap') {
+  if (readPublic) result.data.shared = visible.admin('admin_bootstrap').shared;
   result.data.reviews = Object.create(null);
   for (const session of result.data.sessions) {
     const id = session['予定ID'], raw = h.properties.get(reviewKey(id));
     if (raw) result.data.reviews[id] = JSON.parse(raw);
   }
 }
+if (window.WinterSample && role==='a' && action !== 'admin_bootstrap') trackPublished(before);
 if(saveBase) h.properties.set('WINTER_STAGE',JSON.stringify(saveBase));
 if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card'].includes(action))
-  window.WinterSample.loadBase(h.properties.get('WINTER_STAGE'));
+  window.WinterSample.loadBase((role === 'k' ? visible : h).properties.get('WINTER_STAGE'));
 if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
 if(result.data.invites)result.data.invites={households:[],teachers:[]};return result.data;
 }};}};
