@@ -270,24 +270,31 @@
     if(!months?.length){panel.append(el('p','資料を読み込めません。再読み込みしてください。'));return;}
     panel.append(el('p','予定表の記載です。実施や当日出席の確定記録ではありません。年がない日付は月の並びと曜日をもとに整理しました。','muted'));
     const q=el('input'), year=el('select'), scope=el('select');
-    q.type='search';q.placeholder='納涼祭、リハ、金管など';q.setAttribute('aria-label','資料を検索');
+    q.type='search';q.placeholder='行事名・曲名・会場名で検索';q.setAttribute('aria-label','資料を検索');
     year.setAttribute('aria-label','年度');scope.setAttribute('aria-label','表示する記録');
     const fy=m=>Number(m.slice(0,4))-(Number(m.slice(5))<4?1:0);
     year.add(new Option('すべての年度',''));
     for(const y of [...new Set(months.map(m=>fy(m.month)))].reverse())year.add(new Option(y+'年度',y));
-    for(const [name,id] of [['すべての予定','all'],['本番・行事の候補','events'],['日付の要確認','check']])scope.add(new Option(name,id));
+    for(const [name,id] of [['すべての予定','all'],['本番資料あり','docs'],['本番・行事の候補','events'],['日付の要確認','check']])scope.add(new Option(name,id));
     const summary=el('p'),list=el('div');
     summary.setAttribute('aria-live','polite');
-    panel.append(q,year,scope,summary,el('p','回答数は参加者欄の ○ / △ / × の順です。空欄・数字・文章は含みません。詳細は各月の原表で確認できます。','muted'),list);
+    const compare=el('section',undefined,'card');
+    compare.append(el('h3','同じ行事を見比べる'),el('p','行事を選ぶと、全年度の本番資料が開きます。','muted'));
+    const terms=['納涼祭','水天宮','区民祭','ケアプラザ','クリスマス','ほほえみ会','社会を明るくする運動'];
+    for(const term of terms)compare.append(button(term,()=>{year.value='';scope.value='docs';q.value=term;refresh();summary.scrollIntoView({block:'center'});}));
+    const reset=button('絞り込みを解除',()=>{q.value='';year.value='';scope.value='all';refresh();});
+    panel.append(compare,q,year,scope,reset,summary,el('p','回答数は参加者欄の ○ / △ / × の順です。空欄・数字・文章は含みません。詳細は各月の原表で確認できます。原本の閲覧には当時のアクセス権が必要です。','muted'),list);
     function refresh(){
       list.replaceChildren();let count=0,flagged=0;
       for(const m of [...months].reverse()){
         if(year.value&&fy(m.month)!==Number(year.value))continue;
         const title=m.month.replace('-','年')+'月';
         const records=m.rows.filter(r=>{
+          const doc=r[6]||{};
+          if(scope.value==='docs'&&!doc.title)return false;
           if(scope.value==='check'&&!r[4])return false;
-          if(scope.value==='events'&&!/本番|祭|大会|演奏|ほほえみ|コンサート|発表|マーケット|フォーラム|イベント|水天宮|フェスタ|明るくする会|パレード/.test(r.join(' ')))return false;
-          return (title+' '+r.join(' ')).normalize('NFKC').includes(q.value.trim().normalize('NFKC'));
+          if(scope.value==='events'&&!doc.title&&!/本番|祭|大会|演奏|ほほえみ|コンサート|発表|マーケット|フォーラム|イベント|水天宮|フェスタ|明るくする会|パレード/.test(r.join(' ')))return false;
+          return [title,...r.slice(0,6),doc.title,doc.time,doc.venue,doc.songs,doc.flow,doc.mc,doc.stage,doc.note,doc.evidence].join(' ').normalize('NFKC').toLowerCase().includes(q.value.trim().normalize('NFKC').toLowerCase());
         });
         if(!records.length)continue;
         count+=records.length;flagged+=records.filter(r=>r[4]).length;
@@ -296,13 +303,31 @@
         box.append(el('summary',title+'　'+records.length+'枠'+(records.some(r=>r[4])?'　日付要確認':'')));
         const link=el('a','原表を開く（'+(m.month<'2026-04'?'Excelの月別シート':'Google スプレッドシート')+'）');
         link.href=m.ref;link.rel='noopener noreferrer';link.target='_blank';box.append(link);
-        for(const [date,label,times,answers,note,col] of records){
+        for(const [date,label,times,answers,note,col,doc={}] of records){
           const row=el('article',undefined,'overview-step');
           if(note)row.append(el('strong','日付要確認　'+note,'warning'));
           const dt=note?'':new Date(date+'T12:00:00+09:00').toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',weekday:'short'});
-          row.append(el('h3',[dt,label].filter(Boolean).join('　')||'予定表の記載'));
+          row.append(el('h3',[dt,doc.title||label].filter(Boolean).join('　')||'予定表の記載'));
+          if(doc.evidence)row.append(el('p',doc.evidence,'muted'));
           if(times)row.append(el('p',times));
-          row.append(el('small','原表 '+col+'列　'+(answers?'回答数 '+answers:'集計なし')));
+          if(doc.title){
+            row.append(el('strong',[doc.venue,doc.time].filter(Boolean).join('　')));
+            if(doc.songs)row.append(el('p',doc.songs));
+            if(doc.note)row.append(el('p',doc.note,'warning'));
+            const details=el('details');
+            details.open=scope.value==='docs'||!!q.value;
+            details.append(el('summary','当日の流れ・関連資料'));
+            for(const [heading,body] of [['当日の流れ',doc.flow],['MCの流れ',doc.mc],['配置・転換',doc.stage]]){
+              if(body)details.append(el('h4',heading),el('p',body));
+            }
+            for(const [name,url] of [['イベント詳細の原表',doc.source],...(doc.links||[])]){
+              if(!/^https:\/\/(?:drive|docs)\.google\.com\//.test(url)&&!url.startsWith('https://www.city.yokohama.lg.jp/'))continue;
+              const anchor=el('a',name+' ↗');anchor.href=url;anchor.target='_blank';anchor.rel='noopener noreferrer';
+              const line=el('p');line.append(anchor);details.append(line);
+            }
+            row.append(details);
+          }
+          row.append(el('small',col?'月間表 '+col+'列　'+(answers?'回答数 '+answers:'集計なし'):'本番資料から追加'));
           box.append(row);
         }
         list.append(box);
