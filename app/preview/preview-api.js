@@ -1641,6 +1641,20 @@ if (window.WinterSample) {
     feed.updates=feed.updates.filter(u=>u.audience==='all'||u.audience===audience());
     return feed;
   };
+  if (audience()==='admin') window.WinterSample.notificationDemo=(month,edit)=>{
+    if (storageError || !/^20\d\d-\d\d$/.test(month)) throw Error();
+    const key='WINTER_NOTIFICATION_DEMO:'+month;
+    const current=latest(), props=new Map(current.properties);
+    const value=JSON.parse(props.get(key)||'{}');
+    if (edit) {
+      edit(value);
+      props.set(key,JSON.stringify(value));
+      current.properties=[...props];
+      localStorage.setItem(KEY,JSON.stringify(current));
+      h.properties.set(key,props.get(key));
+    }
+    return value;
+  };
   if (audience()==='admin') window.WinterSample.announce=text=>{
     if (storageError || !text.trim() || text.length>240) throw Error();
     const current=latest(), props=new Map(current.properties);
