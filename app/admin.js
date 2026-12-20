@@ -5,7 +5,7 @@
   const bool = v => v === true || v === 'true' || v === 1 || v === '1' || v === '○';
   const roles = ['当番'];
   const tabs = [['plan', '予定・当番'], ['event', '本番'], ['more', 'その他']];
-  const utilityTabs = [['deadline', '締切設定'], ['roster', '名簿'], ['references', 'ガイド'], ['publish', '共有日程・公開']];
+  const utilityTabs = [['archive', '過去の活動資料'], ['deadline', '締切設定'], ['roster', '名簿'], ['references', 'ガイド'], ['publish', '共有日程・公開']];
   const dirty = { sessions: new Set(), selfPractice: new Set(), dutyAssignments: new Set(), teacherAvailability: new Set(), teachers: new Set(), events: new Set(), timelineItems: new Set(), layouts: new Set(), instruments: new Set(), guideItems: new Set(), annualEvents: new Set() };
   const familyAddDraft = {}; let familyAddOpen = false;
   const newSessionIds = new Set(), newMonthIds = new Set(), savedSessions = new Map(), savedTimelinePlaces = new Map(), placeAddDrafts = new Map();
@@ -253,7 +253,7 @@
       more.setAttribute('aria-pressed', 'true');
       panel.append(button('‹ その他に戻る', () => more.click(), undefined, 'settings-back'));
     }
-    ({ more: renderMore, deadline: renderDeadline, plan: renderPlan, schedule: renderSchedule, duty: renderDuty, event: renderEvent, publish: renderPublish, roster: renderRoster, references: renderReferences })[tab]();
+    ({ archive: renderArchive, more: renderMore, deadline: renderDeadline, plan: renderPlan, schedule: renderSchedule, duty: renderDuty, event: renderEvent, publish: renderPublish, roster: renderRoster, references: renderReferences })[tab]();
     updateSaveState();
   }
   function gotoTab(id) { document.activeElement?.blur(); tab=id; render(); }
@@ -264,6 +264,54 @@
     const refs=data.layouts.filter(l=>l.sessionId===session['予定ID'] && l.active!==false);if(refs.length){const detail=el('details');detail.append(el('summary','配置図（原本・曲別）'));refs.forEach(l=>BandShared.renderLayout(detail,l));section.append(detail);}const review=button('編集後の公開内容を確認',()=>gotoTab('publish'));review.disabled=hasChanges();section.append(el('p','保存後、共有対象の内容を確認して公開してください。未保存時は先に保存してください。','muted'),review);return section;
   }
 
+  function renderArchive() {
+    const panel=$('panel'), months=data.historicalSchedules;
+    panel.append(el('h2','過去の活動資料'));
+    if(!months?.length){panel.append(el('p','資料を読み込めません。再読み込みしてください。'));return;}
+    panel.append(el('p','予定表の記載です。実施や当日出席の確定記録ではありません。年がない日付は月の並びと曜日をもとに整理しました。','muted'));
+    const q=el('input'), year=el('select'), scope=el('select');
+    q.type='search';q.placeholder='納涼祭、リハ、金管など';q.setAttribute('aria-label','資料を検索');
+    year.setAttribute('aria-label','年度');scope.setAttribute('aria-label','表示する記録');
+    const fy=m=>Number(m.slice(0,4))-(Number(m.slice(5))<4?1:0);
+    year.add(new Option('すべての年度',''));
+    for(const y of [...new Set(months.map(m=>fy(m.month)))].reverse())year.add(new Option(y+'年度',y));
+    for(const [name,id] of [['すべての予定','all'],['本番・行事の候補','events'],['日付の要確認','check']])scope.add(new Option(name,id));
+    const summary=el('p'),list=el('div');
+    summary.setAttribute('aria-live','polite');
+    panel.append(q,year,scope,summary,el('p','回答数は参加者欄の ○ / △ / × の順です。空欄・数字・文章は含みません。詳細は各月の原表で確認できます。','muted'),list);
+    function refresh(){
+      list.replaceChildren();let count=0,flagged=0;
+      for(const m of [...months].reverse()){
+        if(year.value&&fy(m.month)!==Number(year.value))continue;
+        const title=m.month.replace('-','年')+'月';
+        const records=m.rows.filter(r=>{
+          if(scope.value==='check'&&!r[4])return false;
+          if(scope.value==='events'&&!/本番|祭|大会|演奏|ほほえみ|コンサート|発表|マーケット|フォーラム|イベント|水天宮|フェスタ|明るくする会|パレード/.test(r.join(' ')))return false;
+          return (title+' '+r.join(' ')).normalize('NFKC').includes(q.value.trim().normalize('NFKC'));
+        });
+        if(!records.length)continue;
+        count+=records.length;flagged+=records.filter(r=>r[4]).length;
+        const box=el('details',undefined,'card');
+        box.open=!list.childElementCount||!!q.value||scope.value!=='all';
+        box.append(el('summary',title+'　'+records.length+'枠'+(records.some(r=>r[4])?'　日付要確認':'')));
+        const link=el('a','原表を開く（'+(m.month<'2026-04'?'Excelの月別シート':'Google スプレッドシート')+'）');
+        link.href=m.ref;link.rel='noopener noreferrer';link.target='_blank';box.append(link);
+        for(const [date,label,times,answers,note,col] of records){
+          const row=el('article',undefined,'overview-step');
+          if(note)row.append(el('strong','日付要確認　'+note,'warning'));
+          const dt=note?'':new Date(date+'T12:00:00+09:00').toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',weekday:'short'});
+          row.append(el('h3',[dt,label].filter(Boolean).join('　')||'予定表の記載'));
+          if(times)row.append(el('p',times));
+          row.append(el('small','原表 '+col+'列　'+(answers?'回答数 '+answers:'集計なし')));
+          box.append(row);
+        }
+        list.append(box);
+      }
+      summary.textContent=count?list.childElementCount+'か月　'+count+'枠（うち日付要確認 '+flagged+'枠）':'該当する資料はありません。';
+    }
+    for(const control of [q,year,scope])control.addEventListener('input',refresh);
+    refresh();
+  }
   function renderMore() {
     const panel = $('panel');
     const month = el('div', undefined, 'agenda-head');
@@ -271,6 +319,7 @@
     panel.append(month);
     const deadline = deadlineDraft?.parentDeadline ?? currentMonth()?.['保護者入力締切'];
     const hints = {
+      archive: '年度別の予定・行事・出欠集計・原表',
       deadline: '保護者の出欠回答　' + (deadline || '期限なし') + (monthDirty ? '（未保存）' : ''),
       publish: '予定・当番が決まったら月ごとに共有',
       roster: '家庭・子ども・先生・使用楽器',
@@ -292,7 +341,7 @@
     };
     group(['deadline', 'publish']);
     panel.append(el('h2', '登録・資料'));
-    group(['roster', 'references']);
+    group(['archive','roster', 'references']);
   }
   function switchMonth(next) {
     if (next === monthId) return false;
