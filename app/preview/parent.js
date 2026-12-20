@@ -59,8 +59,13 @@
     return [['morning','午前'],['afternoon','午後']].filter(([key]) =>
       s['種別'] === '本番' || isOpen(s,key === 'morning' ? 'am' : 'pm'));
   }
+  function hasEnded(s) {
+    const now=new Date(Date.now()+32400000).toISOString();
+    const today=now.slice(0,10);
+    return s.日付<today || (s.日付===today && /^\d{2}:\d{2}$/.test(s.解散) && now.slice(11,16)>=s.解散);
+  }
   window.WinterSample.badgeCount=()=>inputSessions().filter(s=>{
-    if (isAllDayRest(s)||s['日付']<MonthView.today()) return false;
+    if (isAllDayRest(s)||hasEnded(s)) return false;
     const offer=state.data.dutyOffers.find(o=>o['予定ID']===s['予定ID']&&o['保護者ID']===state.guardianId);
     return dutySlots(s).some(([,label])=>answer(offer?.[label+'可否'])===undefined) ||
       members().some(m=>childSlots(s).some(([key])=>existingAttendance(m['子どもID'],s['予定ID'])[key]===undefined));
@@ -236,7 +241,7 @@
     if (state.tab === 'input') return renderInput(panel);
     if (state.tab === 'share') {
       const shared = window.WinterSample ? {...state.data,layouts:state.data.layouts.filter(l=>l.sessionId!=='WINTER-SHOW')} : state.data;
-      BandShared.render(panel,shared,state.monthId);
+      BandShared.render(panel,shared,state.monthId,true);
       const days = state.data.sessions.filter(s=>s['確定状態']==='公開' && (!state.monthId || s['月ID']===state.monthId))
         .sort((a,b)=>a['日付'].localeCompare(b['日付']));
       days.forEach((s,i)=>{
@@ -259,21 +264,31 @@
       });
       const cards=[...panel.children];
       days.forEach((s,i)=>{
-        const card=cards[i],rest=isAllDayRest(s),past=s['日付']<MonthView.today();
+        const card=cards[i],rest=isAllDayRest(s);
         const dirty=[...state.attendance.keys(),...state.offers.keys()].some(key=>key.endsWith('|'+s['予定ID']));
-        const missing=!rest&&!progress(s).complete;
-        const status=rest?'休み':dirty?'未保存':missing?(past?'終了':'未回答'):'回答済';
-        if (!rest) {
-          const go=button(missing?'この日の出欠・当番を回答':'回答を確認・変更',()=>{
-            showPast=past;
-            switchTab('input');
-            const target=[...panel.querySelectorAll('.family-day')].find(n=>n.dataset.id===s['予定ID']);
-            target?.scrollIntoView({block:'start'});
-          },undefined,'primary');
-          card.prepend(go);
-        }
+        const input=inputSessions().find(item=>item.予定ID===s.予定ID);
+        const ended=hasEnded(s);
+        const response=input&&!isAllDayRest(input)?progress(input):null;
+        const missing=!rest&&!ended&&response&&!response.complete;
+        const status=rest?'休み':ended?'終了':dirty?'未保存':!response?'公開中':missing?'未回答':'回答済';
         const hint=card.querySelector('.my-duty')?'当番あり':'';
-        panel.append(MonthView.fold(s,card,status,!past&&missing,hint));
+        const fold=MonthView.fold(s,card,status,Boolean(missing),hint);
+        fold.classList.add('schedule-detail');
+        if (missing) {
+          const label=response.answered===members().length?'当番の可否を回答する':
+            response.missing.length?'出欠・当番を回答する':'出欠を回答する';
+          const go=button(label+' ›',()=>{
+            showPast=false;
+            switchTab('input');
+            const target=[...panel.querySelectorAll('.family-day')].find(n=>n.dataset.id===s.予定ID);
+            if(target){
+              target.tabIndex=-1;target.focus({preventScroll:true});
+              target.scrollIntoView({block:'start'});
+            }
+          },undefined,'schedule-answer');
+          fold.append(go);
+        }
+        panel.append(fold);
       });
       panel.prepend(monthPicker());
     } else if (state.tab === 'guide') renderGuide(panel);

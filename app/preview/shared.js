@@ -2,7 +2,7 @@
 // 公開予定・配置図・演奏進行の描画。演奏中の確認位置は端末内だけで保持する。
 window.BandShared = (() => {
   function el(tag, text, className) { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; }
-  function render(container, data, monthId) {
+  function render(container, data, monthId, folded=false) {
     container.replaceChildren();
     const sessions = (data.sessions || []).filter(s => s['確定状態'] === '公開' && (!monthId || s['月ID'] === monthId)).sort((a, b) => a['日付'].localeCompare(b['日付']));
     if (!sessions.length) { container.append(el('p', '公開済みの予定はありません。', 'muted')); return; }
@@ -10,8 +10,9 @@ window.BandShared = (() => {
       const card = el('article', undefined, 'card');
       if (s['種別'] === '本番') {
         const event = (data.events || []).find(row => row['予定ID'] === s['予定ID']);
-        card.append(el('h3', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${s['日付']} · 本番`, 'eyebrow'));
-      } else card.append(el('h3', `${s['日付']} · ${s['種別']}`));
+        card.append(el('h3', event?.['本番名'] || '本番名未設定', 'event-title'));
+        if (!folded) card.append(el('p', `${s['日付']} · 本番`, 'eyebrow'));
+      } else if (!folded) card.append(el('h3', `${s['日付']} · ${s['種別']}`));
       if (s['種別'] !== '本番' && s['実施有無_am'] === 'なし' && s['実施有無_pm'] === 'なし') {
         card.append(el('p', '全日休み', 'badge'));
         if (s['備考']) card.append(el('p', s['備考'], 'note'));
@@ -22,7 +23,13 @@ window.BandShared = (() => {
       if (s['種別'] === '本番') renderDaySchedule(card, s, data.daySchedule || [], data.places || []);
       else if (s['種別'] === '通常練習') {
         const collectionPlace = (data.places || []).find(p => p['場所ID'] === s['集合場所ID']);
-        card.append(el('p', `${s['集合']}集合 → ${s['解散']}解散`), el('p', `集合場所：${collectionPlace?.['名称'] || '未設定'}`), el('p', `練習場所：${place?.['名称'] || '未設定'}`));
+        if (folded) {
+          const times=el('div',undefined,'practice-times');
+          times.append(el('strong','集合　'+(s.集合||'未定')),el('strong','解散　'+(s.解散||'未定')));
+          const locations=el('dl',undefined,'practice-places');
+          locations.append(el('dt','集合場所'),el('dd',collectionPlace?.名称||'未設定'),el('dt','練習場所'),el('dd',place?.名称||'未設定'));
+          card.append(times,locations);
+        } else card.append(el('p', `${s['集合']}集合 → ${s['解散']}解散`), el('p', `集合場所：${collectionPlace?.['名称'] || '未設定'}`), el('p', `練習場所：${place?.['名称'] || '未設定'}`));
       }
       else card.append(el('p', `${s['集合']}集合 → ${s['解散']}解散 / ${place ? place['名称'] : '場所未設定'}`));
       if (s['種別'] === '本番' && s['実施有無_am'] === 'なし') card.append(el('p', '中止', 'warning'));

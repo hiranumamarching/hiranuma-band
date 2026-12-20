@@ -97,3 +97,13 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
   .fp-sheet .is-mine .winter-instrument { font-weight:bold; }
   .fp-lines { font-size:16pt; }
 }
+
+/* The day and activity are already in the monthly summary. */
+#workspace .schedule-detail > .card {padding:12px 15px 6px;line-height:1.6}
+.schedule-detail .card > p {margin:6px 0}
+.schedule-detail .practice-times {display:flex;gap:8px 22px;flex-wrap:wrap;font-size:17px;color:#193558}
+.schedule-detail .practice-places {display:grid;grid-template-columns:auto 1fr;gap:4px 16px;padding:10px 0;margin:8px 0;border-block:1px solid #e1e8f0}
+.schedule-detail .practice-places dt {color:#50647b}
+.schedule-detail .practice-places dd {margin:0;overflow-wrap:anywhere}
+#workspace .schedule-detail .schedule-answer {display:block;min-height:44px;width:auto;margin:0 6px 2px auto;background:transparent;box-shadow:none;border:0;padding:8px 10px;font-size:14px;font-weight:600;color:#234880;text-decoration:underline;text-underline-offset:3px}
+#workspace .schedule-detail .music-day {margin-block:5px 9px;min-height:44px}
