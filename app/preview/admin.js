@@ -1701,11 +1701,13 @@
     const notices = el('details', undefined, 'plan-fold');
     notices.append(el('summary','衣装・持ち物・全体連絡'));
     for (const key of ['衣装','子どもの持ち物','全体連絡']) {
-      notices.append(field(key,event[key],value => { event[key] = value; mark('events',sessionId); },key === '衣装' ? 'text' : 'textarea'));
+      notices.append(field(key,SantaLines.notice(sessionId,event[key]),value => { event[key] = value; mark('events',sessionId); },key === '衣装' ? 'text' : 'textarea'));
     }
     basic.append(summary, heading);
     const times = el('p',undefined,'event-times');
     const timingNote = el('p',undefined,'warning');
+    const castPanel=el('div');
+    castPanel.append(SantaLines.roster(sessionId));
     const refreshTimes = () => {
       times.textContent = ['集合','開始','解散'].map(key => key + ' ' + (session[key] || '未定')).join('　');
       timingNote.replaceChildren();
@@ -1906,6 +1908,7 @@
       const current = items.find(item => item['項目ID'] === selectedTimelineItems.get(sessionId));
       basic.hidden = view !== 'day' || Boolean(current) || reordering;
       times.hidden = basic.hidden;
+      castPanel.hidden = basic.hidden || !castPanel.childElementCount;
       refreshTimes();
       actions.hidden = view === 'layout' || view === 'review';
       if (view === 'review') body.append(eventReview(session, event));
@@ -1962,7 +1965,7 @@
       updateSaveState();
     }
     toolbar.append(tabsBox);
-    wrap.append(toolbar,revisionNote,times,timingNote,handout,basic,actions,status,body);
+    wrap.append(toolbar,revisionNote,times,timingNote,castPanel,handout,basic,actions,status,body);
     draw();
     return wrap;
   }
@@ -1973,6 +1976,8 @@
     let layout = candidates.find(row=>row.id===selectedLayouts.get(session['予定ID'])) || candidates[0];
     const wrap = el('section', undefined, 'event-layout');
     if (!layout) { wrap.append(button('配置図を作成', () => { const row = { id: `LAY-${crypto.randomUUID()}`, sessionId: session['予定ID'], name: '演奏時の配置', notes: '', items: [], active: true }; data.layouts.push(row); mark('layouts', row.id); wrap.replaceWith(layoutEditor(session)); }, undefined, 'primary')); return wrap; }
+    const display=item=>SantaLines.layoutLabel(layout,item);
+    const memberLabel=m=>SantaLines.memberName(layout.sessionId,m['氏名'],m['子どもID']);
     const name = el('strong',layout.name || '図名未設定');
     const selector = candidates.length === 1 ? name : pills(candidates.map(l=>[l.id,l.name]),layout.id,id=>{
       selectedLayouts.set(session['予定ID'],id); wrap.replaceWith(layoutEditor(session));
@@ -1988,22 +1993,22 @@
     const redraw = () => {
       drawing.replaceChildren(); controls.replaceChildren();
       BandShared.renderLayout(drawing, layout, id => { selected = id; selectedLayoutItems.set(layout.id, id); openLarge(id); });
-      controls.append(pills(layout.items.map(item => [item.id, `${item.kind === 'person' ? '人' : BandShared.layoutModel.pairedPerson(layout,item) ? '担当楽器' : '楽器'}：${item.label}${item.kind === 'person' && BandShared.layoutModel.pairedInstrument(layout,item.id) ? `／${BandShared.layoutModel.pairedInstrument(layout,item.id).label}` : ''}`]), selected, id => { selected = id; selectedLayoutItems.set(layout.id, id); redraw(); }, '配置項目を選択'));
+      controls.append(pills(layout.items.map(item => [item.id, `${item.kind === 'person' ? '人' : BandShared.layoutModel.pairedPerson(layout,item) ? '担当楽器' : '楽器'}：${display(item)}${item.kind === 'person' && BandShared.layoutModel.pairedInstrument(layout,item.id) ? `／${BandShared.layoutModel.pairedInstrument(layout,item.id).label}` : ''}`]), selected, id => { selected = id; selectedLayoutItems.set(layout.id, id); redraw(); }, '配置項目を選択'));
       const item = layout.items.find(item => item.id === selected);
       if (!item) return;
       const person = item.kind === 'person' ? item : BandShared.layoutModel.pairedPerson(layout, item);
       if (person) {
         const assigned = BandShared.layoutModel.pairedInstrument(layout,person.id);
-        const input = document.createElement('input'); input.value = assigned?.label || ''; input.placeholder = '担当楽器未設定'; input.maxLength = 40; input.setAttribute('aria-label', `${person.label}の担当楽器（この配置図）`);
-        const label = el('label', `${person.label}の担当楽器（この配置図）`); label.append(input);
+        const input = document.createElement('input'); input.value = assigned?.label || ''; input.placeholder = '担当楽器未設定'; input.maxLength = 40; input.setAttribute('aria-label', `${display(person)}の担当楽器（この配置図）`);
+        const label = el('label', `${display(person)}の担当楽器（この配置図）`); label.append(input);
         input.addEventListener('input', () => { try { BandShared.layoutModel.setInstrument(layout,person.id,input.value); update(); drawing.replaceChildren(); BandShared.renderLayout(drawing,layout,id => { selected=id; selectedLayoutItems.set(layout.id,id); openLarge(id); }); } catch(error) { message(error.message,true); } }); controls.append(label, el('p','楽器名の変更はこの配置図だけに反映します。名簿の担当楽器は変更しません。','muted'));
       }
-      controls.append(el('h3', `選択：${item.label}`), button('選択した項目を外す', () => { BandShared.layoutModel.remove(layout, selected); selected = layout.items[0]?.id || ''; update(); redraw(); }, undefined, 'danger'));
+      controls.append(el('h3', `選択：${display(item)}`), button('選択した項目を外す', () => { BandShared.layoutModel.remove(layout, selected); selected = layout.items[0]?.id || ''; update(); redraw(); }, undefined, 'danger'));
     };
     const add = (kind, label, memberId = '') => { if (layout.items.length >= 100) { message('配置は100項目までです。', true); return; } const item = { id: `POS-${crypto.randomUUID()}`, kind, label, memberId, x: 20 + (layout.items.length % 4) * 20, y: 25 + (Math.floor(layout.items.length / 4) % 3) * 20 }; layout.items.push(item); selected = item.id; update(); redraw(); return item; };
-    const members = el('details'); members.append(el('summary', '＋人を追加（メンバーから選択）'), pills(sortedMembers().map(member => [member['子どもID'], member['氏名']]), '', id => { if (layout.items.some(item => item.memberId === id)) { message('このメンバーは配置済みです。', true); return; } add('person', data.masters.members.find(member => member['子どもID'] === id)['氏名'], id); }, '配置するメンバー'));
+    const members = el('details'); members.append(el('summary', '＋人を追加（メンバーから選択）'), pills(sortedMembers().map(member => [member['子どもID'], memberLabel(member)]), '', id => { if (layout.items.some(item => item.memberId === id)) { message('このメンバーは配置済みです。', true); return; } add('person', data.masters.members.find(member => member['子どもID'] === id)['氏名'], id); }, '配置するメンバー'));
     const instruments = el('details'); instruments.append(el('summary', '＋楽器を追加')); const instrumentChoices = (data.instruments || []).filter(item => bool(item['有効'])); if (instrumentChoices.length) instruments.append(pills(instrumentChoices.map(item => [item['楽器ID'], item['表示名']]), '', id => { const instrument = instrumentChoices.find(item => item['楽器ID'] === id); if (instrument) add('instrument', instrument['表示名']); }, '登録済み楽器から追加')); else instruments.append(el('p', '登録済みの楽器はありません。自由入力で追加できます。', 'muted')); const input = document.createElement('input'); input.placeholder = '楽器名（40文字以内）'; input.maxLength = 40; input.setAttribute('aria-label', '追加する楽器名'); const freeInstrument = el('div', undefined, 'row'); freeInstrument.append(input, button('自由入力で追加', () => { if (!input.value.trim()) return; add('instrument', input.value.trim()); input.value = ''; })); instruments.append(el('p', '自由入力はこの配置図だけに追加します。楽器マスターには登録しません。', 'muted'), freeInstrument);
-    const combinedMembers = el('details'); combinedMembers.append(el('summary', '＋名前と担当楽器を一体で追加'), pills(sortedMembers().map(member => [member['子どもID'], `${member['氏名']}／${member['基本担当楽器'] || '担当楽器未設定'}`]), '', id => {
+    const combinedMembers = el('details'); combinedMembers.append(el('summary', '＋名前と担当楽器を一体で追加'), pills(sortedMembers().map(member => [member['子どもID'], `${memberLabel(member)}／${member['基本担当楽器'] || '担当楽器未設定'}`]), '', id => {
       const member = data.masters.members.find(member => member['子どもID'] === id); let person = layout.items.find(item => item.kind === 'person' && item.memberId === id);
       if (person) { selected=person.id; BandShared.layoutModel.setMode(layout,'combined'); redraw(); message('このメンバーは配置済みです。担当楽器を確認・変更できます。'); return; }
       person=add('person',member['氏名'],id);
@@ -2040,7 +2045,7 @@
     }, '未定'));
     (isDay ? row : advanced).append(suggestions);
     const people = el('details'); people.append(el('summary', '個人カード・持ち物・注意点'));
-    const choices = [...active('guardians').map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...sortedMembers().map(person => [person['子どもID'], `子ども：${person['氏名']}`])];
+    const choices = [...active('guardians').map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...sortedMembers().map(person => [person['子どもID'], `子ども：${SantaLines.name(item,person['氏名'],person['子どもID'])}`])];
     const selected = teacherIds(item['担当']); const buttons = el('div', undefined, 'pills'); buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', '進行項目の担当');
     buttons.append(guardianSelect('進行項目の担当を追加', choices.filter(([id]) => !selected.includes(id)), '', id => { if(id) set('担当', [...selected, id].join(','), true); }));
     selected.forEach(id => buttons.append(button(`${choices.find(([key])=>key===id)?.[1] || '旧担当'}を外す`, () => set('担当', selected.filter(key=>key!==id).join(','), true))));
@@ -2063,7 +2068,7 @@
   }
   function stageChoices() { return [...active('guardians').map(p=>[p['保護者ID'],p['表示名']]),...sortedMembers().map(p=>[p['子どもID'],p['氏名']])]; }
   function stageDisplay(item) {
-    const stage=BandShared.readStage(item);const choices=stageChoices();const name=id=>SantaLines.name(item,choices.find(([key])=>key===id)?.[1] || '');
+    const stage=BandShared.readStage(item);const choices=stageChoices();const name=id=>SantaLines.name(item,choices.find(([key])=>key===id)?.[1] || '',id);
     return {id:item['項目ID'],sessionId:item['予定ID'],day:item['日区分'],order:item['並び順'],kind:item['種別'],title:SantaLines.mapText(item,item['内容']),stage:{speakerNames:stage.speakers.map(name).filter(Boolean),prepareNames:stage.prepare.map(name).filter(Boolean),microphones:stage.microphones.map(m=>({label:m.label,fromName:name(m.from),toName:name(m.to)})),layoutId:stage.layoutId,changes:stage.changes}};
   }
   const stageDetailsOpen = new Map();
@@ -2071,7 +2076,7 @@
     const box=el('div',undefined,'mc-people');
     const speaker=key==='speakers';
     const label=speaker?'話す人':'次の曲を準備する人';
-    const names=[...sortedMembers().map(m=>[m['子どもID'],SantaLines.name(item,m['氏名'])]),
+    const names=[...sortedMembers().map(m=>[m['子どもID'],SantaLines.name(item,m['氏名'],m['子どもID'])]),
       ...active('guardians').map(g=>[g['保護者ID'],'保護者：'+g['表示名']])];
     function draw(extra=false) {
       box.replaceChildren();
@@ -2097,7 +2102,7 @@
   }
   function mcSettings(item,stage,refreshOverview) {
     const box=el('section',undefined,'mc-settings');
-    const choices=stageChoices().map(([id,label])=>[id,SantaLines.name(item,label)]);
+    const choices=stageChoices().map(([id,label])=>[id,SantaLines.name(item,label,id)]);
     const name=id=>choices.find(([key])=>key===id)?.[1] || '未定';
     const micPanel=el('details');
     const title=el('summary');
@@ -2161,7 +2166,7 @@
   }
   function stageEditor(item, stage, redraw, refreshOverview) {
     const box=el('section',undefined,'stage-editor');
-    const save=(redrawNow=false)=>{item.stageJSON=JSON.stringify(stage);mark('timelineItems',timelineKey(item));if(redrawNow)redraw();else refreshOverview();};const choices=stageChoices();
+    const save=(redrawNow=false)=>{item.stageJSON=JSON.stringify(stage);mark('timelineItems',timelineKey(item));if(redrawNow)redraw();else refreshOverview();};const choices=stageChoices().map(([id,label])=>[id,SantaLines.name(item,label,id)]);
     function multi(label,key){const details=el('details');details.append(el('summary',`${label}：${stage[key].map(id=>choices.find(([p])=>p===id)?.[1] || '参照先を確認').join('・') || '未指定'}`));details.append(guardianSelect(label+'を追加',choices.filter(([id])=>!stage[key].includes(id)),'',id=>{if(id){stage[key].push(id);save(true);}}));stage[key].forEach(id=>details.append(button(`${choices.find(([p])=>p===id)?.[1] || '旧担当'}を外す`,()=>{stage[key]=stage[key].filter(p=>p!==id);save(true);})));return details;}
 
     const speakers=multi('話す担当','speakers');if(item['種別']==='MC')box.append(speakers);box.append(multi('次の準備担当','prepare'));

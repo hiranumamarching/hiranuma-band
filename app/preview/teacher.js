@@ -320,6 +320,7 @@
       card.append(el('p','集合 '+(s['集合']||'未定')+'　開演 '+(s['開始']||'未定')+'　解散 '+(s['解散']||'未定')));
       const stage=data.stageItems.filter(t=>t.sessionId===id).sort(BandShared.stageOrder);
       const layouts=data.layouts.filter(l=>l.sessionId===id).map(teacherLayout);
+      card.append(SantaLines.roster(id));
       const print=button('流れ・MC・配置図を印刷',()=>openPrint(id,print),undefined,'primary tp-open');
       card.append(print);
       function fold(title) {

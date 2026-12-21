@@ -1862,7 +1862,7 @@ if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card','
   window.WinterSample.loadBase((role === 'k' || role === 't' ? visible : h).properties.get('WINTER_STAGE'));
 if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{if(window.WinterSample) logChange(action,payload);localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
 if(winter && !winter.trial && window.SantaLines && ['admin_bootstrap','teacher_bootstrap','parent_bootstrap','parent_card'].includes(action)){
-  window.SantaLines.start(h.properties.get(winter.extraId+'-DIALOGUE-V1'),show?.names);
+  window.SantaLines.start(h.properties.get(winter.extraId+'-DIALOGUE-V1'),show?.names,demoNames);
   window.SantaLines.project(result.data);
 }
 if(result.data.invites)result.data.invites={households:[],teachers:[]};return result.data;

@@ -675,8 +675,9 @@
     const heading = el('section', undefined, 'card'); heading.append(el('h2', 'この家庭の個人カード'), el('p', '公開済みの本番だけを表示します。保護者と子どもを切り替え、各人の担当を確認できます。', 'muted'), button('個人カードを再読み込み', () => { state.cards = undefined; render(); })); panel.append(heading);
     if (!sessions.length) { panel.append(el('section', '公開済みの本番はありません。', 'card')); return; }
     if (!sessions.some(s => s['予定ID'] === state.cardSession)) state.cardSession = (sessions.find(s=>s['予定ID']===window.WinterSample?.extraId)||sessions[0])['予定ID'];
-    const people = [...(data.guardians || []).map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...(data.members || []).map(person => [person['子どもID'], `子ども：${person['氏名']}`])];
-    if (!people.some(([id]) => id === state.cardPerson)) state.cardPerson = (window.WinterSample && data.members[0]?.['子どもID']) || people[0]?.[0] || '';
+    const children = SantaLines.cardMembers(state.cardSession, data.members || []);
+    const people = [...(data.guardians || []).map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...children.map(person => [person['子どもID'], `子ども：${SantaLines.memberName(state.cardSession,person['氏名'],person['子どもID'])}`])];
+    if (!people.some(([id]) => id === state.cardPerson)) state.cardPerson = (window.WinterSample && children[0]?.['子どもID']) || people[0]?.[0] || '';
     if (window.WinterSample && state.cardSession==='WINTER-SHOW') {
       panel.replaceChildren();
       renderWinterCard(panel,data,sessions,people,data.events.find(e=>e['予定ID']===state.cardSession)||{});
@@ -684,6 +685,7 @@
     }
     panel.append(pills(sessions.map(session => [session['予定ID'], `${session['日付']} ${(data.events || []).find(event => event['予定ID'] === session['予定ID'])?.['本番名'] || '本番名未設定'}`]), state.cardSession, id => { state.cardSession = id; render(); }, '個人カードの本番'), pills(people, state.cardPerson, id => { state.cardPerson = id; render(); }, '個人カードの対象'));
     const event = (data.events || []).find(event => event['予定ID'] === state.cardSession);
+    panel.append(SantaLines.roster(state.cardSession));
     if (window.WinterSample) {
       const who = people.find(([id])=>id===state.cardPerson)?.[1];
       const summary = el('section',undefined,'card');
@@ -713,7 +715,7 @@
       if (summary.childElementCount>1) panel.append(summary);
 
     }
-    const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${event[key]}`)); }); panel.append(info);
+    const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${SantaLines.notice(state.cardSession,event[key])}`)); }); panel.append(info);
     const dayCard = el('section', undefined, 'card');
     BandShared.renderDaySchedule(dayCard, sessions.find(session => session['予定ID'] === state.cardSession), data.daySchedule || [], data.places || []); panel.append(dayCard);
     const stageItems = (data.stageItems || []).filter(item=>item.sessionId===state.cardSession);

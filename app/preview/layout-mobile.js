@@ -12,6 +12,7 @@ window.BandLayoutEditor = (() => {
     const positions = () => layout.items.map(({ id, x, y }) => ({ id, x, y }));
     const restore = rows => rows.forEach(row => { const item = layout.items.find(i => i.id === row.id); if (item) Object.assign(item, { x: row.x, y: row.y }); });
     const record = before => { if (JSON.stringify(before) === JSON.stringify(positions())) return false; history.push(before); if (history.length > 50) history.shift(); onChange(); return true; };
+    const display=item=>window.SantaLines?.layoutLabel(layout,item)??item.label;
     const dialog = el('dialog', undefined, 'layout-editor-dialog'); dialog.setAttribute('aria-label', '配置図を大きく編集');
     const frame = el('div', undefined, 'layout-editor-frame');
     const head = el('div', undefined, 'layout-editor-head'); const heading = el('h2', layout.name || '配置図');
@@ -34,7 +35,7 @@ window.BandLayoutEditor = (() => {
     footer.append(status, undo, saveButton); controls.append(selection, moves); frame.append(head, modes, hint, board, controls, footer); dialog.append(frame); document.body.append(dialog);
     function current() { return layout.items.find(i => i.id === selected); }
     function refresh(state = true) {
-      const item = current(); selection.textContent = item ? `選択：${item.label}` : '図の中から対象を選んでください';
+      const item = current(); selection.textContent = item ? `選択：${display(item)}` : '図の中から対象を選んでください';
       moves.querySelectorAll('button').forEach(n => n.disabled = !item || saving);
       undo.disabled = !history.length || saving; saveButton.disabled = !isDirty() || saving; close.disabled = saving;
       modes.querySelectorAll('button').forEach(n => n.disabled = saving);
@@ -82,10 +83,10 @@ window.BandLayoutEditor = (() => {
       board.replaceChildren(el('span', '客席側 ↓', 'layout-edit-audience'));
       layout.items.filter(i => mode !== 'combined' || !BandShared.layoutModel.pairedPerson(layout, i)).forEach(item => {
         const node = el('button', undefined, `layout-edit-item ${item.kind === 'person' ? 'is-person' : 'is-instrument'}`); node.type = 'button'; node.dataset.layoutItem = item.id;
-        node.append(el('span', item.label));
+        node.append(el('span', display(item)));
         const paired = mode === 'combined' && item.kind === 'person'; const instrument = paired && BandShared.layoutModel.pairedInstrument(layout, item.id);
         if (paired) node.append(el('small', instrument?.label || '担当楽器未設定'));
-        node.setAttribute('aria-label', `${item.label}${paired ? `／${instrument?.label || '担当楽器未設定'}` : ''}`);
+        node.setAttribute('aria-label', `${display(item)}${paired ? `／${instrument?.label || '担当楽器未設定'}` : ''}`);
         node.addEventListener('click', event => { if (event.detail === 0 && !saving) select(item.id); });
         node.addEventListener('keydown', event => {
           const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];

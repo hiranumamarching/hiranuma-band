@@ -118,6 +118,9 @@ window.BandShared = (() => {
   function layoutMode(layout) { return layoutViewModes.get(layout.id) || (layout.items.some(item => pairedPerson(layout, item)) ? 'combined' : 'separate'); }
   function setLayoutMode(layout, mode) { if (mode !== 'combined' && mode !== 'separate') throw new Error('表示方式が不正です。'); layoutViewModes.set(layout.id, mode); }
   function renderLayout(container, layout, onSelect, personId='') {
+    if(window.SantaLines && layout.sessionId==='WINTER-ENCORE'){
+      layout={...layout,items:layout.items.map(item=>({...item,label:SantaLines.layoutLabel(layout,item)}))};
+    }
     if (window.WinterSample && layout.sessionId==='WINTER-SHOW' && !onSelect) {
       const view=el('section',undefined,'layout-view');
       view.append(el('h3',layout.name),window.WinterSample.fixedBoard(layout,personId));
