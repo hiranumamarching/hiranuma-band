@@ -513,7 +513,11 @@
       title.append(open); news.append(form);
     }
     news.append(posts);
-    home.append(status,history,node('small','dash-note','テスト版 · このブラウザ内だけに保存'));
+    const musicOptions=node('button','music-options','楽譜の設定・見本');
+    musicOptions.type='button';
+    musicOptions.setAttribute('aria-haspopup','dialog');
+    musicOptions.onclick=()=>PracticeMusic.settings();
+    home.append(status,history,musicOptions,node('small','dash-note','テスト版 · このブラウザ内だけに保存'));
     const stamp=at=>new Date(at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     function drawFeed() {
       posts.replaceChildren();
@@ -635,8 +639,8 @@
       b.append(svg,node('span','',label));
       if(icon==='scores'){
         b.className='open-scores';
-        b.setAttribute('aria-haspopup','dialog');
-        b.onclick=PracticeMusic.show;
+        PracticeMusic.bindDock(menu,b);
+        return;
       }else b.onclick=()=>navigate(index);
       menu.append(b);
     });

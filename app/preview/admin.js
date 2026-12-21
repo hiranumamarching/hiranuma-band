@@ -318,6 +318,10 @@
     group(['deadline', 'groups', 'notify', 'publish']);
     panel.append(el('h2', '登録・資料'));
     group(['roster', 'references']);
+    const music=button(undefined,()=>PracticeMusic.settings());
+    music.setAttribute('aria-haspopup','dialog');
+    music.append(el('strong','楽譜の設定・見本'),el('small','このブラウザの接続先と練習用の見本'));
+    panel.lastElementChild.append(music);
   }
   function switchMonth(next) {
     if (next === monthId) return false;

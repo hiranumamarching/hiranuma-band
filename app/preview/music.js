@@ -113,19 +113,51 @@ window.PracticeMusic=(()=>{
     text(tip,58,956,39);
     return canvas;
   }
+  const validUrl=value=>typeof value==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{30,160}\/exec$/.test(value);
+  function libraryUrl(){
+    const url=read().libraryUrl;
+    return validUrl(url)?url:'';
+  }
+  function driveLink(url){
+    const link=el('a','music-drive');
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    return link;
+  }
+  let updateDock=()=>{};
+  function bindDock(menu,button){
+    button.setAttribute('aria-haspopup','dialog');
+    button.onclick=()=>open(0,null,true);
+    // Use a native link so Safari opens the library on the original tap.
+    updateDock=()=>{
+      const url=libraryUrl();
+      const old=menu.querySelector('.open-scores');
+      if(old && (url?old.href===url:old===button))return;
+      let next=button;
+      if(url){
+        next=driveLink(url);
+        next.className='open-scores';
+        next.setAttribute('aria-label','楽譜と音源を新しいタブで開く');
+        next.append(...Array.from(button.childNodes,n=>n.cloneNode(true)));
+      }
+      if(old)old.replaceWith(next);else menu.append(next);
+    };
+    updateDock();
+    window.addEventListener('storage',e=>{if(!e.key||e.key===key)updateDock();});
+    window.addEventListener('pageshow',updateDock);
+  }
   let auto=false;
   function openRequested(){
     const url=new URL(location.href), target=url.searchParams.get('music');
     if(!auto&&['scores','basics','day'].includes(target)){
       auto=true;
       if(location.protocol==='https:'){url.searchParams.delete('music');history.replaceState(history.state,'',url);}
-      queueMicrotask(()=>open(target==='basics'?1:0,target==='day'?dates().at(-1):null));
+      queueMicrotask(()=>open(target==='basics'?1:0,target==='day'?dates().at(-1):null,target==='scores'));
     }
   }
   function dayLink(container,s){
     if(active(s))container.append(button('この日の楽譜・基礎練習  ›',()=>open(0,s),'music-day'));
   }
-  function open(tab,day){
+  function open(tab,day,showLibrary=false){
     if(document.querySelector('dialog.music'))return;
     let filter=0, query='', mode='all', expanded=null;
     const catalogue=piecesForSearch();
@@ -156,7 +188,7 @@ window.PracticeMusic=(()=>{
     const heading=el('h2','','練習の教材');
     head.append(heading,button('閉じる',()=>box.close()));
     box.append(head,main);
-    box.onclose=()=>box.remove();
+    box.onclose=()=>{box.remove();updateDock();};
     function reset(title){
       heading.textContent=title;main.replaceChildren();main.scrollTop=0;
     }
@@ -259,32 +291,56 @@ window.PracticeMusic=(()=>{
         list.append(card);
       }
     }
-    function draw(){
-      reset(day?'この日の教材':'楽譜一覧');
-      const drive=el('details','music-setup');
-      const local=read().libraryUrl;
-      const valid=value=>/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{30,160}\/exec$/.test(value);
-      if(valid(local)){
-        const link=el('a','music-drive');
-        link.href=local; link.target='_blank'; link.rel='noopener noreferrer';
-        link.append(el('strong','','Googleドライブの楽譜・音源 ↗'),el('small','','曲名でまとめて表示　｜　平沼アカウント専用'));
-        main.append(link);
+    function library(){
+      reset('楽譜と音源');
+      const url=libraryUrl();
+      const area=el('div','music-library');
+      if(url){
+        const link=driveLink(url);
+        link.append(el('strong','','楽譜と音源を開く ↗'),el('small','','Google ドライブ · 平沼アカウント用'));
+        area.append(link,el('p','','次からは下の「楽譜」で直接開けます。'));
       }
-      drive.append(el('summary','',valid(local)?'接続先を確認・変更':'Googleドライブの楽譜・音源を設定'));
-      const field=el('input','score-search');field.type='url';field.autocomplete='off';
-      field.placeholder='本人用の一覧URLを貼り付け';field.setAttribute('aria-label','楽譜と音源のウェブアプリURL');
-      if(valid(local))field.value=local;
-      const note=el('p','','平沼アカウント用のウェブアプリURLを貼り付けてください。保存先はこのブラウザだけです。');
+      const setup=el('details','music-setup');
+      setup.open=!url;
+      setup.append(el('summary','',url?'接続先を変更':'初回の設定'));
+      const field=el('input','library-url');
+      field.type='url';field.autocomplete='off';field.spellcheck=false;
+      field.placeholder='一覧のURLを貼り付け';
+      field.setAttribute('aria-label','楽譜と音源の一覧URL');
+      field.value=url;
+      const note=el('p','','平沼アカウント用の一覧URLを、このブラウザに保存します。');
       note.setAttribute('role','status');
-      drive.append(note,field,button('この端末に保存',()=>{
-        const url=field.value.trim();
-        if(!valid(url)){note.textContent='Google Apps Script の /exec で終わるURLを確認してください。';return;}
-        if(write({...read(),libraryUrl:url}))draw();
-      },'primary'));
-      if(valid(local))drive.append(button('設定を解除',()=>{
-        const d=read();delete d.libraryUrl;if(write(d))draw();
-      }));
-      main.append(drive,el('h3','music-demo',day?'この日の見本':'見本の楽譜'));
+      const save=button(url?'変更を保存':'保存して楽譜を開く',()=>{
+        const next=field.value.trim();
+        if(!validUrl(next)){
+          note.textContent='Google Apps Script の /exec で終わる一覧URLを確認してください。';
+          field.setAttribute('aria-invalid','true');field.focus();return;
+        }
+        if(!write({...read(),libraryUrl:next}))return;
+        updateDock();
+        library();
+        const link=main.querySelector('.music-drive');
+        link.focus({preventScroll:true});
+        if(!url)link.click();
+      },'primary');
+      setup.append(note,field,save);
+      if(url)setup.append(button('このブラウザの設定を解除',()=>{
+        const d=read();delete d.libraryUrl;
+        if(write(d)){updateDock();library();}
+      },'music-unlink'));
+      area.append(setup,button('見本の楽譜・基礎練習を見る',draw,'music-examples'));
+      main.append(area);
+    }
+    function draw(){
+      reset(day?'この日の教材（見本）':'練習用の見本');
+      if(day){
+        const url=libraryUrl();
+        if(url){
+          const link=driveLink(url);
+          link.textContent='楽譜と音源を開く ↗';
+          main.append(link);
+        }
+      }else main.append(button('‹ 楽譜と音源に戻る',library,'music-back'));
       if(!day)group(['一覧','お気に入り','最近開いた'],['all','favorites','recent'].indexOf(mode),i=>{
         mode=['all','favorites','recent'][i];query='';draw();
       },'楽譜の表示');
@@ -309,7 +365,7 @@ window.PracticeMusic=(()=>{
       if(day)main.append(button('すべての教材を見る',()=>{day=null;query='';filter=0;draw();},'music-back'));
       main.append(el('p','','見本の楽譜です。お気に入りと履歴はこのブラウザだけに保存されます。'));
     }
-    document.body.append(box);draw();box.showModal();
+    document.body.append(box);if(showLibrary)library();else draw();box.showModal();
   }
   window.addEventListener('load',()=>{
     document.querySelector('#preview-reset')?.addEventListener('click',()=>{
@@ -318,5 +374,5 @@ window.PracticeMusic=(()=>{
       }catch{ /* 保存が無効なブラウザでは変更なし */ }
     });
   });
-  return {openRequested,dayLink,show:()=>open(0)};
+  return {openRequested,dayLink,bindDock,settings:()=>open(0,null,true)};
 })();
