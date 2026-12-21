@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','map1');
+      query.set('v','kit1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -617,17 +617,25 @@
     // Keep the active view mounted so returning home never clears an edit.
     const home=node('section','winter-home');
     home.hidden=true;
-    const heading=node('h1','',teacher?'先生ホーム':admin?'管理者ホーム':'保護者ホーム');
+    const brand=node('div','home-brand');
+    const logo=node('img'); logo.src='icons/icon-192.png'; logo.alt='';
+    const heading=node('h1','','平沼マーチング');
+    heading.setAttribute('aria-label','平沼マーチング　'+(teacher?'先生':admin?'管理者':'保護者')+'ホーム');
+    brand.append(logo,heading,node('small','',trial?'入力テスト':'テスト版'));
+    document.body.insertBefore(brand,document.querySelector('body > header'));
+    const notice=document.querySelector('details.preview-notice, details.demo');
+    const origin=document.createComment('preview settings');
+    notice?.before(origin);
     heading.tabIndex=-1;
     const resume=node('button','home-resume','未保存の入力があります。元の画面に戻る');
     resume.type='button';
-    home.append(heading,resume);
+    home.append(resume);
     const sample=window.WinterSample;
     const status=node('div','dash-status');
     const news=node('section','dash-card');
     const title=node('div','dash-title');
     title.append(node('h2','','お知らせ'));
-    const posts=node('div'), history=node('section','dash-card');
+    const posts=node('div'), history=node('details','dash-card dash-history');
     news.append(title);
     if (admin) {
       const open=node('button','dash-add','＋ 作成');
@@ -663,15 +671,15 @@
     musicOptions.setAttribute('aria-haspopup','dialog');
     musicOptions.onclick=()=>PracticeMusic.settings();
     const library=node('div','home-music '+(teacher?'quiet':admin?'staff':'family'));
-    const footer=node('small','dash-note','テスト版 · このブラウザ内だけに保存');
-    home.append(status,history);
-    if (!trial && teacher) home.append(library);
-    if (trial || !teacher) home.append(musicOptions);
-    home.append(footer);
+    home.append(status);
+    if (!trial) home.append(library);
+    if (trial) home.append(musicOptions);
+    home.append(history);
     const stamp=at=>new Date(at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     function drawFeed() {
       posts.replaceChildren();
-      history.replaceChildren(node('h2','','最近の更新'));
+      history.replaceChildren(node('summary','','最近の更新'));
+      history.hidden=true;
       let feed;
       try { feed=sample.bulletin(); }
       catch { posts.append(node('p','','保存内容を読み込めませんでした。')); return; }
@@ -686,7 +694,8 @@
         });
         if (rows.length>limit) container.append(more);
       }
-      list(posts,feed.posts,2,'今のところお知らせはありません。');
+      list(posts,feed.posts,1,'お知らせはありません。');
+      history.hidden=!feed.updates.length;
       list(history,feed.updates,4,'予定の公開や回答の保存などがここに表示されます。');
     }
     window.addEventListener('storage',()=>{if(!home.hidden) drawFeed();});
@@ -699,7 +708,9 @@
       const future=days.filter(s=>s['日付']>=today);
       const date=s=>new Date(s['日付']+'T12:00:00+09:00').toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Tokyo'});
       const context=[monthId?monthId.replace('-','年')+'月':'',data.household?.['家庭名']||data.teacher?.['氏名']].filter(Boolean);
-      status.append(node('div','dash-month',context.join('　')));
+      const month=node('div','dash-month');
+      context.forEach(text=>month.append(node('span','',text)));
+      status.append(month);
       function card(label,main,detail,index,accent='') {
         const b=node('button','dash-link '+accent);
         b.type='button'; b.onclick=()=>{ if (teacher) sample.targetMonth(index); navigate(index); };
@@ -709,55 +720,74 @@
       }
       const next=future[0];
       const deadline=data.months.find(m=>m['月ID']===monthId)?.[teacher?'先生入力締切':'保護者入力締切'];
-      if (admin) {
-        if (next) {
-          const stats=summary(next);
-          const counts=stats.periods.map(p=>p.label+' '+p.pending.length+'名').join(' / ');
-          const gaps=stats.periods.filter(p=>!p.assigned.length).map(p=>p.label);
-          const duty=stats.shortage?'自主練の当番 あと'+stats.shortage+'名':gaps.length?'当番未割当　'+gaps.join('・'):'当番割当済み';
-          const offers=stats.shifts.map(p=>p.label+' '+p.pending.length+'家庭').join(' / ');
-          card(date(next)+'の出欠未回答',counts,duty+'\n当番可否の未回答\n'+offers,1,'attention');
-        }
-
-      } else {
-        const todo=future.filter(s=>teacher?missing(s).length:pending(s));
-        if (todo.length) card(teacher?'参加可否の未回答':'出欠・当番の未回答',date(todo[0])+(teacher?'　'+missing(todo[0]).join('・'):'')+(todo.length>1?' ほか'+(todo.length-1)+'日':''),
-          deadline?'回答締切 '+deadline:'回答する',1,'attention');
-        else status.append(node('p','dash-done',resume.hidden?'この月の今後の予定に未回答はありません':'入力内容を保存してください'));
-      }
-      const familyCount=admin && sample.badgeCount();
-      if (familyCount) {
-        const remind=card('この月の未回答',familyCount+'家庭　一覧・LINE文面','',1);
-        remind.onclick=()=>{
-          navigate(1);
-          const panel=document.getElementById('reminder');
-          if (panel) {panel.open=true;panel.scrollIntoView({block:'start'});}
-        };
-      }
-      if (!trial && !teacher) status.append(library);
-      PracticeMusic.openRequested();
-      status.append(news);
-      if (admin) {
-        const settings=card('保護者の回答締切',deadline||'設定なし','',3);
-        settings.onclick=()=>{navigate(3); sample.openDeadline();};
-      }
       const event=s=>(data.performances?.events||data.events||[]).find(e=>e['予定ID']===s['予定ID']);
       const details=s=>[s['開始']&&s['終了']?s['開始']+'〜'+s['終了']:'時間未定',event(s)?.['会場']||
         (data.places||data.masters?.places||[]).find(p=>p['場所ID']===s['場所ID'])?.['名称']||'場所未定'].join('　');
-      const practice=teacher?future.find(s=>s['種別']==='通常練習'):next;
-      if (practice) card(teacher?'次の練習':'次の予定',date(practice)+'　'+practice['種別'],details(practice),admin?1:2,'schedule');
-      else status.append(node('p','dash-muted',teacher?'この月の今後の通常練習はありません。':'この月の今後の予定はありません。'));
-      if (parentPage) {
-        const duty=future.flatMap(s=>data.dutyAssignments.filter(d=>d.own&&d['予定ID']===s['予定ID'])
-          .map(d=>date(s)+' '+[d['区分']?.split('-')[0],d['役割']].filter(Boolean).join(' ')));
-        if (duty.length) card('ご家庭の当番',duty[0],duty.slice(1).join('、'),2);
-      }
       const shows=days.filter(s=>s['種別']==='本番'&&(admin||event(s)));
       const show=shows.find(s=>s['日付']>=today)||shows.at(-1);
-      if(show){
-        const jump=card(show['日付']<today?'終了した本番':'次の本番',event(show)?.['本番名']||'本番',date(show),admin?2:3);
-        if(!teacher) jump.onclick=()=>{sample.selectShow(show['予定ID']);navigate(admin?2:3);};
+      const goShow=()=>{
+        if(teacher)sample.targetMonth(3);
+        else sample.selectShow(show['予定ID']);
+        navigate(admin?2:3);
+      };
+      const schedule=node('section','home-plan');
+      status.append(schedule);
+      if(next){
+        const isShow=show===next;
+        const main=card('次の予定',date(next)+'　'+(isShow&&event(next)?.['本番名']||next['種別']),details(next),admin?1:2,'schedule');
+        if(isShow)main.onclick=goShow;
+        schedule.append(main);
+      }else schedule.append(node('p','dash-muted','この月の今後の予定はありません。'));
+      if(admin){
+        const count=sample.badgeCount();
+        if(count){
+          const remind=card('今月の未回答',count+'家庭','一覧・LINE文面',1,'attention');
+          remind.onclick=()=>{
+            navigate(1);
+            const panel=document.getElementById('reminder');
+            if(panel){panel.open=true;panel.scrollIntoView({block:'start'});}
+          };
+          schedule.append(remind);
+        }
+        if(next||deadline){
+          const fold=node('details','home-breakdown');
+          fold.append(node('summary','',next?'出欠・当番の内訳'+(deadline?'　締切 '+deadline:''):'回答締切 '+deadline));
+          if(next){
+            const stats=summary(next);
+            const counts=stats.periods.map(p=>p.label+' '+p.pending.length+'名').join(' / ');
+            const gaps=stats.periods.filter(p=>!p.assigned.length).map(p=>p.label);
+            const duty=stats.shortage?'自主練の当番 あと'+stats.shortage+'名':gaps.length?'当番未割当　'+gaps.join('・'):'当番割当済み';
+            if(stats.shortage||gaps.length)fold.firstElementChild.append(node('small','home-gap',stats.shortage?'あと'+stats.shortage+'名':'当番未割当'));
+            const offers=stats.shifts.map(p=>p.label+' '+p.pending.length+'家庭').join(' / ');
+            fold.append(card(date(next)+'の出欠未回答',counts,duty+(offers?'\n当番可否の未回答\n'+offers:''),1));
+          }
+          const settings=card('保護者の回答締切',deadline||'設定なし','',3);
+          settings.onclick=()=>{navigate(3); sample.openDeadline();};
+          fold.append(settings);schedule.append(fold);
+        }
+      }else{
+        const todo=future.filter(s=>teacher?missing(s).length:pending(s));
+        if(todo.length){
+          const when=todo[0]===next?'':date(todo[0])+'　';
+          const label=teacher?'参加可否':'出欠・当番';
+          const detail=when+label+(todo.length>1?'（ほか'+(todo.length-1)+'日）':'');
+          schedule.append(card('未回答',detail,'回答する',1,'attention'));
+          const note=[teacher?'未回答の時間帯　'+missing(todo[0]).join('・'):'',deadline?'回答締切 '+deadline:''].filter(Boolean);
+          if(note.length)schedule.append(node('p','home-due',note.join('　')));
+        }else if(future.length)schedule.append(node('p','dash-done',resume.hidden?'今後の予定は回答済みです':'入力内容を保存してください'));
       }
+      if(parentPage){
+        const duty=future.flatMap(s=>data.dutyAssignments.filter(d=>d.own&&d['予定ID']===s['予定ID'])
+          .map(d=>date(s)+' '+[d['区分']?.split('-')[0],d['役割']].filter(Boolean).join(' ')));
+        if(duty.length)schedule.append(card('ご家庭の当番',duty[0],duty.slice(1).join('、'),2));
+      }
+      status.append(news);
+      if(show&&show!==next){
+        const past=show['日付']<today;
+        const jump=card(past?'前回の本番':'次の本番',event(show)?.['本番名']||'本番',date(show),admin?2:3,past?'last-show':'');
+        jump.onclick=goShow;
+      }
+      PracticeMusic.openRequested();
     }
     workspace.append(home);
     let lastScroll=0;
@@ -766,6 +796,10 @@
       if (more) more.open=false;
       if (!index && home.hidden) lastScroll=window.scrollY;
       home.hidden=Boolean(index);
+      if(notice){
+        if(index)origin.after(notice);
+        else home.append(notice);
+      }
       document.documentElement.classList.toggle('winter-at-home',!index);
       if (!index) {
         resume.hidden=teacher ? !workspace.classList.contains('teacher-dirty') : admin ? !workspace.matches('.save-needed') && !workspace.querySelector('.review-state .error') :
@@ -793,7 +827,7 @@
       b.append(svg,node('span','',icon==='scores'&&!trial?'楽譜・音源':label));
       if(icon==='scores'){
         b.className='open-scores';
-        if (!trial && teacher) {
+        if (!trial && admin) {
           musicOptions.textContent='設定';
           musicOptions.setAttribute('aria-label','楽譜の設定・見本');
           library.append(musicOptions);
@@ -827,7 +861,7 @@
   window.WinterSample={trial,ownFamily,demoMonth,returnTab,stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view'),extraId,linkedShow,addShow};
   document.addEventListener('DOMContentLoaded',()=>{
     const notice=document.querySelector('.demo > summary, .preview-notice > summary');
-    if (notice) notice.textContent=trial?'入力テスト · 架空名のみ · 端末内保存':'練習・本番の見本（端末内保存）';
+    if (notice) notice.textContent=trial?'入力テスト · 架空名のみ · 端末内保存':'テスト設定（架空データ・端末内保存）';
     bottomMenu(location.pathname.endsWith('admin.html'));
   });
 })();
