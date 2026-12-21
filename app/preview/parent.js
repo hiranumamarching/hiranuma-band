@@ -481,7 +481,7 @@
     if (copy) { copy.textContent=members()[0]['氏名']+'の出欠を兄弟の未回答に反映'; card.append(copy); }
     card.append(notes); refresh(); return card;
   }
-  let openFlow = window.WinterSample?.view === 'flow';
+  let initialView = window.WinterSample?.view;
   async function fetchCards() {
     if (state.cardLoading) return;
     state.cardLoading = true;
@@ -489,15 +489,16 @@
       state.cards = await api.request('parent_card');
       if (state.tab === 'card') {
         render();
-        if (openFlow) {
-          const flow = $('panel').querySelector('.day-schedule');
-          const fold = flow?.closest('details');
+        if (initialView === 'flow' || initialView === 'mc') {
+          const mc = initialView === 'mc';
+          const section = $('panel').querySelector(mc ? '.stage-row[aria-pressed=true]' : '.day-schedule');
+          const fold = section?.closest('details');
           if (fold) fold.open = true;
-          const target = fold || flow;
+          const target = mc ? section : fold || section;
           if (target) requestAnimationFrame(() => target.scrollIntoView({block:'start'}));
         }
       }
-      openFlow = false;
+      initialView = undefined;
     }
     catch (error) { if (state.tab === 'card') { const panel = $('panel'); panel.replaceChildren(el('p', error.message || '個人カードを読み込めませんでした。', 'error'), button('再試行', () => fetchCards())); } }
     finally { state.cardLoading = false; }
@@ -736,7 +737,7 @@
     if (schedule && window.WinterSample) schedule.querySelector('h3').prepend(dateLabel(selected['日付'])+'　');
     panel.append(dayCard);
     const stageItems = (data.stageItems || []).filter(item=>item.sessionId===state.cardSession);
-    BandShared.renderProgress(panel,stageItems,(data.layouts || []).filter(layout=>layout.sessionId===state.cardSession),state.cardPerson,'parent-'+state.cardSession);
+    BandShared.renderProgress(panel,stageItems,(data.layouts || []).filter(layout=>layout.sessionId===state.cardSession),state.cardPerson,'parent-'+state.cardSession,initialView === 'mc' ? 'MC' : '');
     const assigned = (data.timelineItems || []).filter(item => item['予定ID'] === state.cardSession && String(item['担当'] || '').split(',').includes(state.cardPerson));
     const card = el('section', undefined, 'card personal-timeline'); card.append(el('h2', `${people.find(([id]) => id === state.cardPerson)?.[1] || '選択した人'}の担当`));
     if (!assigned.length && !stageItems.some(item=>item.roles?.[state.cardPerson]?.length)) card.append(el('p', 'この人に割り当てられた進行項目はありません。担当なしと欠席は別です。出欠は「出欠・当番回答」で確認してください。', 'muted'));

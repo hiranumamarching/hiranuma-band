@@ -172,7 +172,7 @@ window.BandShared = (() => {
     else if(stage.changes) lines.push(`持替・変更：${stage.changes}`);
     return lines;
   }
-  function renderProgress(container, items, layouts=[], personId='', key='') {
+  function renderProgress(container, items, layouts=[], personId='', key='', initialKind='') {
     function dialogue(node,item) {
       if(!window.SantaLines?.active(item) || !item.title)return;
       const text=node.textContent, pos=text.indexOf(item.title);
@@ -183,7 +183,25 @@ window.BandShared = (() => {
       node.replaceChildren(text.slice(0,pos),lines,text.slice(pos+item.title.length));
     }
     const ordered=items.slice().sort(stageOrder); if(!ordered.length)return;
-    const wrap=el('section',undefined,'card stage-progress'); let selected=progressPositions.get(key); if(!ordered.some(i=>i.id===selected))selected=ordered[0].id;
+    const wrap=el('section',undefined,'card stage-progress');
+    const family = key.startsWith('parent-');
+    let selected=progressPositions.get(key);
+    if (!ordered.some(i=>i.id===selected)) selected=ordered.find(i=>i.kind===initialKind)?.id || ordered[0].id;
+    if (initialKind) progressPositions.set(key,selected);
+    function select(next, anchor) {
+      const before = anchor.getBoundingClientRect().top;
+      selected=ordered[next].id;
+      progressPositions.set(key,selected);
+      draw();
+      if (!family) return;
+      // The two cues above the list can change height by several screens.
+      const current = anchor.matches('.stage-row') ? wrap.querySelector('.stage-row[aria-pressed=true]') :
+        wrap.querySelectorAll('.layout-controls > button')[anchor.dataset.direction];
+      if (current) {
+        current.focus({preventScroll:true});
+        window.scrollBy(0,current.getBoundingClientRect().top-before);
+      }
+    }
     const draw=()=>{ wrap.replaceChildren(el('h2','演奏の流れ'),el('p','並び順で表示します。「今・次」はこの画面での確認位置です。ほかの端末に現在位置を送信しません。','muted'));
       const index=ordered.findIndex(i=>i.id===selected); const cues=el('div',undefined,'stage-cues');
       [ordered[index],ordered[index+1]].forEach((item,n)=>{const cue=el('article',undefined,'slot');cue.append(el('strong',n===0?'今の確認項目':'次の項目'));if(!item){cue.append(el('p','最後の項目です'));cues.append(cue);return;}
@@ -191,8 +209,36 @@ window.BandShared = (() => {
         const enriched={...item,stage:{...item.stage,layoutName:layouts.find(l=>l.id===item.stage?.layoutId)?.name}};stageSummary(enriched).forEach(line=>cue.append(el('p',line)));
         const layout=layouts.find(l=>l.id===item.stage?.layoutId);if(layout){const detail=el('details');detail.append(el('summary','この曲の配置図'));renderLayout(detail,layout,null,personId);cue.append(detail);}cues.append(cue);
       });wrap.append(cues);
-      const controls=el('div',undefined,'layout-controls');[['前の項目',index-1],['次の項目',index+1]].forEach(([label,next])=>{const b=el('button',label);b.type='button';b.disabled=next<0||next>=ordered.length;b.onclick=()=>{selected=ordered[next].id;progressPositions.set(key,selected);draw();};controls.append(b);});wrap.append(controls);
-      const list=el('div',undefined,'stage-list');ordered.forEach((item,i)=>{const b=el('button',`${i+1}. ${item.day} ${item.kind} · ${item.title}${personId && item.roles?.[personId]?.length ? ' ／あなた：'+item.roles[personId].join('・') : ''}`,'stage-row');dialogue(b,item);b.type='button';b.setAttribute('aria-pressed',String(item.id===selected));b.onclick=()=>{selected=item.id;progressPositions.set(key,selected);draw();};list.append(b);});wrap.append(list);
+      const controls=el('div',undefined,'layout-controls');
+      [['前の項目',index-1],['次の項目',index+1]].forEach(([label,next],direction)=>{
+        const b=el('button',label);
+        b.type='button';b.disabled=next<0||next>=ordered.length;
+        b.dataset.direction=direction;
+        b.onclick=()=>select(next,b);
+        controls.append(b);
+      });
+      wrap.append(controls);
+      const list=el('div',undefined,'stage-list');
+      ordered.forEach((item,i)=>{
+        const roles=personId && item.roles?.[personId]?.join('・');
+        const b=el('button',undefined,'stage-row');
+        b.type='button';
+        b.setAttribute('aria-pressed',String(item.id===selected));
+        if (family) {
+          const heading=el('span',undefined,'cue-heading');
+          heading.append(el('span',String(i+1),'cue-number'),el('span',item.day+' · '+item.kind));
+          const body=el('span',item.title,'cue-body');
+          dialogue(body,item);
+          b.append(heading,body);
+          if (roles) b.append(el('span','あなた：'+roles,'cue-role'));
+        } else {
+          b.textContent=(i+1)+'. '+item.day+' '+item.kind+' · '+item.title+(roles?' ／あなた：'+roles:'');
+          dialogue(b,item);
+        }
+        b.onclick=()=>select(i,b);
+        list.append(b);
+      });
+      wrap.append(list);
     };draw();container.append(wrap);return wrap;
   }
   // 項目IDに紐づく内容を動かさず、同じ本番・日・進行種別の順序だけを変更。

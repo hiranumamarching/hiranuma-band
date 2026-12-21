@@ -154,3 +154,26 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
   .winter-menu .day-schedule-item p:first-of-type { text-wrap:balance; font-size:1rem; font-weight:600; color:#202d3d; }
   .winter-menu .day-schedule-item p:last-child { font-size:.9375rem; color:#606d7c; }
 }
+
+/* 曲と台本を選ぶ長文ボタン。見出し・本文・個人の担当はそれぞれ折り返せる。 */
+#workspace .stage-list { grid-template-columns:minmax(0,1fr); gap:10px; }
+#workspace .stage-list button.stage-row {
+  display:block; box-sizing:border-box; width:100%; min-width:0; height:auto;
+  padding:13px 14px; border-radius:14px; text-align:left; line-height:1.7;
+  color:var(--ink); background:white; scroll-margin-top:14px;
+}
+#workspace .stage-row .cue-heading {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:7px;
+  color:var(--navy); font-size:.88rem; font-weight:700; line-height:1.4;
+}
+#workspace .stage-row .cue-number {
+  min-width:1.7em; padding:.16em .3em; background:#edf0fb; border-radius:6px; text-align:center;
+}
+#workspace .stage-row .cue-body { display:block; font-size:1rem; white-space:pre-wrap; }
+#workspace .stage-row .cue-role { display:block; margin-top:7px; font-size:.94rem; font-weight:600; color:#305c56; }
+#workspace .stage-list button.stage-row[aria-pressed=true] {
+  color:#172e31; background:#e9f7f3; border-color:#218177; box-shadow:inset 0 0 0 1px #218177;
+}
+#workspace .stage-row[aria-pressed=true] .cue-heading { color:#125c53; }
+#workspace .stage-row[aria-pressed=true] .cue-number { color:white; background:#12695f; }
+#workspace .stage-row[aria-pressed=true] .cue-heading::after { content:'✓ 選択中'; margin-left:auto; font-size:.84rem; }
