@@ -320,7 +320,7 @@
     group(['roster', 'references']);
     const music=button(undefined,()=>PracticeMusic.settings());
     music.setAttribute('aria-haspopup','dialog');
-    music.append(el('strong','楽譜の設定・見本'),el('small','このブラウザの接続先と練習用の見本'));
+    music.append(el('strong','楽譜の設定・見本'),el('small',WinterSample.trial?'このブラウザの接続先と練習用の見本':'楽譜・音源の追加と接続先の変更'));
     panel.lastElementChild.append(music);
   }
   function switchMonth(next) {

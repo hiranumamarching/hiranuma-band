@@ -118,9 +118,13 @@ window.PracticeMusic=(()=>{
     const url=read().libraryUrl;
     return validUrl(url)?url:'';
   }
-  function driveLink(url){
+  const adminLibrary=role==='admin'&&!sample.trial;
+  function destination(url,action='admin'){
+    return adminLibrary?url+'?winterUpload='+action:url;
+  }
+  function driveLink(url,action){
     const link=el('a','music-drive');
-    link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    link.href=destination(url,action);link.target='_blank';link.rel='noopener noreferrer';
     return link;
   }
   let updateDock=()=>{};
@@ -131,7 +135,7 @@ window.PracticeMusic=(()=>{
     updateDock=()=>{
       const url=libraryUrl();
       const old=menu.querySelector('.open-scores');
-      if(old && (url?old.href===url:old===button))return;
+      if(old && (url?old.href===destination(url):old===button))return;
       let next=button;
       if(url){
         next=driveLink(url);
@@ -299,6 +303,12 @@ window.PracticeMusic=(()=>{
         const link=driveLink(url);
         link.append(el('strong','','楽譜と音源を開く ↗'),el('small','','Google ドライブ · 平沼アカウント用'));
         area.append(link,el('p','','次からは下の「楽譜」で直接開けます。'));
+      }
+      if(adminLibrary&&url){
+        const add=driveLink(url,'add');
+        add.className='music-add';
+        add.textContent='＋ 楽譜・音源を追加 ↗';
+        area.append(add);
       }
       const setup=el('details','music-setup');
       setup.open=!url;
