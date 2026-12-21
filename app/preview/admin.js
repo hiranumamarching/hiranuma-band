@@ -1286,6 +1286,9 @@
     return event;
   }
   const selectedEvents = new Map();
+  const eventChoice=s=>s['予定ID']===window.WinterSample?.extraId
+    ?sessionLabel(s).replace(' クリスマスコンサート（見本）','（見本）'):sessionLabel(s);
+  if(window.WinterSample) window.WinterSample.selectShow=id=>selectedEvents.set(monthId,id);
   function openHandout(session, event, timeline, trigger, initialMode) {
     const page = el('section', undefined, 'child-print');
     const bar = el('div', undefined, 'child-controls');
@@ -1478,14 +1481,15 @@
     back.id = 'event-back'; actions.append(back); panel.append(actions);
     if (!candidates.length) panel.append(el('section', '「予定・当番」タブで予定の種別を「本番」にすると、ここで編集できます。', 'card warning'));
     else {
-      let selectedId = candidates.some(s => s['予定ID'] === selectedEvents.get(monthId)) ? selectedEvents.get(monthId) : candidates[0]['予定ID'];
+      const preferred=selectedEvents.get(monthId) || (['encore','home',null].includes(window.WinterSample?.view) && window.WinterSample.extraId);
+      let selectedId = (candidates.find(s=>s['予定ID']===preferred) || candidates[0])['予定ID'];
       actions.append(button('出欠・当番を編集', () => editSession(candidates.find(s => s['予定ID'] === selectedId))));
       const selector = el('section', undefined, 'card event-selector');
       const body = el('div'); const draw = () => { body.replaceChildren(eventEditor(candidates.find(s => s['予定ID'] === selectedId))); updateSaveState(); };
       if (candidates.length === 1) {
         selector.append(el('h2', sessionLabel(candidates[0]), 'single-event'));
       } else {
-        selector.append(pills(candidates.map(s => [s['予定ID'], sessionLabel(s)]), selectedId, id => {
+        selector.append(pills(candidates.map(s => [s['予定ID'], eventChoice(s)]), selectedId, id => {
           selectedId = id; selectedPlan = id; selectedEvents.set(monthId, id); draw();
         }, '編集する本番'));
       }
@@ -1669,7 +1673,7 @@
     basic.addEventListener('toggle', () => { if (basic.isConnected) eventBasicsOpen.set(sessionId, basic.open); });
     function refreshEventLabel() {
       const current = $('panel').querySelector('.single-event, .event-selector > .pills [aria-pressed="true"]');
-      if (current) current.textContent = sessionLabel(session);
+      if (current) current.textContent = current.classList.contains('single-event')?sessionLabel(session):eventChoice(session);
     }
     heading.append(field('本番名', event['本番名'], value => {
       event['本番名'] = value; mark('events', eventKey(event)); refreshEventLabel();
@@ -1690,8 +1694,15 @@
     }
     basic.append(summary, heading);
     const times = el('p',undefined,'event-times');
+    const timingNote = el('p',undefined,'warning');
     const refreshTimes = () => {
       times.textContent = ['集合','開始','解散'].map(key => key + ' ' + (session[key] || '未定')).join('　');
+      timingNote.replaceChildren();
+      if(sessionId===window.WinterSample?.extraId && session['備考']?.includes('要確認')){
+        const parts=session['備考'].split(' ／ ');
+        parts.forEach((part,i)=>{if(i) timingNote.append(el('br'));timingNote.append(part);});
+      }
+      timingNote.hidden=!timingNote.textContent || view!=='day';
     };
     refreshTimes(); heading.addEventListener('input', refreshTimes);
     const status = el('p',undefined,'reorder-notice');
@@ -1875,6 +1886,7 @@
       const current = items.find(item => item['項目ID'] === selectedTimelineItems.get(sessionId));
       basic.hidden = view !== 'day' || Boolean(current) || reordering;
       times.hidden = basic.hidden;
+      refreshTimes();
       actions.hidden = view === 'layout' || view === 'review';
       if (view === 'review') body.append(eventReview(session, event));
       else if (view === 'layout') {
@@ -1930,7 +1942,7 @@
       updateSaveState();
     }
     toolbar.append(tabsBox);
-    wrap.append(toolbar,revisionNote,times,handout,basic,actions,status,body);
+    wrap.append(toolbar,revisionNote,times,timingNote,handout,basic,actions,status,body);
     draw();
     return wrap;
   }

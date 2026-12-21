@@ -216,6 +216,7 @@
     const demo=fold(panel,'別の家庭の見本を試す');
     demo.append(sample);
   }
+  if(window.WinterSample) window.WinterSample.selectShow=id=>{state.cardSession=id;};
   function switchTab(id) {
     if (window.WinterSample) {
       if (id==='card') state.cards=undefined;
@@ -673,7 +674,7 @@
     const data = state.cards; const sessions = (data.sessions || []).slice().sort((a,b) => a['日付'].localeCompare(b['日付']));
     const heading = el('section', undefined, 'card'); heading.append(el('h2', 'この家庭の個人カード'), el('p', '公開済みの本番だけを表示します。保護者と子どもを切り替え、各人の担当を確認できます。', 'muted'), button('個人カードを再読み込み', () => { state.cards = undefined; render(); })); panel.append(heading);
     if (!sessions.length) { panel.append(el('section', '公開済みの本番はありません。', 'card')); return; }
-    if (!sessions.some(s => s['予定ID'] === state.cardSession)) state.cardSession = sessions[0]['予定ID'];
+    if (!sessions.some(s => s['予定ID'] === state.cardSession)) state.cardSession = (sessions.find(s=>s['予定ID']===window.WinterSample?.extraId)||sessions[0])['予定ID'];
     const people = [...(data.guardians || []).map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...(data.members || []).map(person => [person['子どもID'], `子ども：${person['氏名']}`])];
     if (!people.some(([id]) => id === state.cardPerson)) state.cardPerson = (window.WinterSample && data.members[0]?.['子どもID']) || people[0]?.[0] || '';
     if (window.WinterSample && state.cardSession==='WINTER-SHOW') {

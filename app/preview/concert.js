@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','four1');
+      query.set('v','encore1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -169,6 +169,78 @@
     addPractices(h);
     h.admin('admin_publish_month',{monthId:month});
     return h;
+  }
+  // A second rehearsal is opt-in. Keep its date, venue and movement times
+  // out of the public bundle. Never accept arbitrary event data from a URL.
+  const extraId='WINTER-ENCORE';
+  async function linkedShow() {
+    if(trial || !adminPage || !location.hash.startsWith('#show=')) return;
+    const token=location.hash.slice(6);
+    if(token.length>256) throw Error('本番のリンクを確認してください。');
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+    if(Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')!=='ad4de81a8504a9cdfb1a5616207b33910df74b279ecd8ae60a4adde95eac4034')
+      throw Error('本番のリンクが途中で切れているか、内容が異なります。');
+    const raw=atob(token.replace(/-/g,'+').replace(/_/g,'/'));
+    const [date,title,venue,times]=new TextDecoder().decode(Uint8Array.from(raw,c=>c.charCodeAt(0))).split('|');
+    return {date,title,venue,t:times.match(/.{4}/g).map(v=>v.slice(0,2)+':'+v.slice(2))};
+  }
+  function addShow(h,{date,title,venue,t},demoNames) {
+    const db=h.context;
+    const rows=db.readTable_('sessions');
+    const key=extraId;
+    const own=rows.filter(s=>s['予定ID']===key).at(-1);
+    if(own){
+      if(own['確定状態']==='削除') throw Error('この見本は削除済みです。再登録はしていません。');
+      return false;
+    }
+    if(rows.some(s=>s['日付']===date)) throw Error('同じ日付の記録があるので、追加せずに残しました。「予定・当番」を確認してください。');
+    const event={'予定ID':key,'月ID':month,'日付':date,'種別':'本番','場所ID':'P001','集合場所ID':'P001',
+      '集合':t[0],'開始':t[10],'終了':t[11],'解散':t[14],'実施有無_am':'実施',staffing_am:'未定','実施有無_pm':'なし',
+      '備考':'出演 '+t[10]+'〜'+t[11]+' ／ 当日表 '+t[9]+'〜'+t[10]+'。開始時刻は要確認。'};
+    h.admin('admin_save_sessions',{records:[event]});
+    h.admin('admin_save_event',{records:[{'予定ID':key,'本番名':title+' クリスマスコンサート（見本）','会場':venue,
+      '衣装':'緑のパーカー・黒ズボンを着て集合','子どもの持ち物':'水分',
+      '全体連絡':'楽器を音楽室へ戻し次第、解散。担当は架空名、立ち位置は仮です。'}]});
+    const equipment='グロッケン2台、卓上木琴2台、スタンドシロフォン1台、シンバル2台、スネア、小物楽器、ウィンドチャイム、木琴スタンド3台';
+    const days=['学校集合','リハーサル','楽器を1階へ降ろす','車に楽器を積む',venue+'へ移動',
+      venue+'着・楽器搬入','楽器セッティング','待機','昼食','本番欄の記載は '+t[9]+'〜'+t[10]+'（要確認）',
+      '出演開始','出演終了','終演後、学校へ移動','学校着','楽器を音楽室へ戻し次第、解散'];
+    const records=days.map((text,i)=>({'予定ID':key,'項目ID':key+'-D'+i,'日区分':'当日','時刻':t[i],'並び順':i+1,
+      scope:'当日進行','種別':'予定','内容':text,'有効':true,'場所ID':i<4||i>=13?'P001':'',
+      '持ち物':i===3?equipment:'',stageJSON:JSON.stringify({placeText:i>=5&&i<=11?venue:''})}));
+    // Numbers refer only to the winter demo roster. Do not assign a changed roster.
+    const parts=[[0,[3,1],[2,6],[7,8]],[1,[2,6,3],[5,1],[]],[2,[6,4,1],[5,2],[]],
+      [4,[7,8,3],[2],[1]],[5,[3,1,5],[6,4],[2]]];
+    const roster=new Map(db.readTable_('m_members').map(m=>[m['子どもID'],m]));
+    const demo=Array.from({length:8},(_,i)=>roster.get(member(i+1))).every((m,i)=>
+      m && db.asBoolean_(m['在籍']) && m['氏名']===demoNames[i]);
+    const layouts=demo?parts.map(([index,...players])=>{
+      const l=makeLayout([songs[index][0],...players],index);
+      return {...l,sessionId:key,id:key+'-L'+index};
+    }):[];
+    if(layouts.length)h.admin('admin_save_layouts',{records:layouts});
+    let order=0;
+    function stage(kind,text,details={}){
+      records.push({'予定ID':key,'項目ID':key+'-T'+(++order),'日区分':'当日','並び順':order,scope:'ステージ進行',
+        '種別':kind,'内容':text,'有効':true,stageJSON:JSON.stringify(details)});
+    }
+    function play(i,changes=''){
+      stage('曲',songs[i][0],{layoutId:layouts.find(l=>l.id===key+'-L'+i)?.id||'',changes});
+    }
+    function say(n,text){stage('MC',text,{speakers:demo&&n?[member(n)]:[]});}
+    play(0);say(8,mcLines[0].text);say(6,mcLines[1].text);
+    play(1);play(2);
+    say(7,'今日はクリスマスなので、クリスマスソングを演奏します。まずはジングルベルです。お聞きください。');
+    play(4);say(5,mcLines[3].text);
+    say(0,'サンタのナレーションで演奏開始。2番のあと、テンポが落ちて約4小節後に掛け合いを再開。出演者、続いて客席と一緒にサンタを起こし、シンバルの合図で元のテンポへ。');
+    play(5,'ナレーションとシンバルの合図を確認');
+    say(4,mcLines[4].text);say(1,mcLines[5].text);play(6,'配置・担当は未確認');say(0,'ありがとうございました！');
+    h.admin('admin_save_timeline_items',{records});
+    // Share just this sample among local preview roles. Never publish the whole month.
+    if(db.publishedMonths_().some(m=>m['月ID']===month)){
+      db.appendObjects_('sessions',[{...db.readTable_('sessions').find(s=>s['予定ID']===key),'確定状態':'公開'}]);
+    }
+    return true;
   }
   function stageMap() {
     const section=document.createElement('section');
@@ -609,7 +681,10 @@
       }
       const shows=days.filter(s=>s['種別']==='本番'&&(admin||event(s)));
       const show=shows.find(s=>s['日付']>=today)||shows.at(-1);
-      if (show) card(show['日付']<today?'終了した本番':'次の本番',event(show)?.['本番名']||'本番',date(show),admin?2:3);
+      if(show){
+        const jump=card(show['日付']<today?'終了した本番':'次の本番',event(show)?.['本番名']||'本番',date(show),admin?2:3);
+        if(!teacher) jump.onclick=()=>{sample.selectShow(show['予定ID']);navigate(admin?2:3);};
+      }
     }
     workspace.append(home);
     let lastScroll=0;
@@ -676,7 +751,7 @@
     if (params.get('view')==='monthly' && !ownFamily) navigate(admin?1:2);
     else if (teacher || (!ownFamily && (params.get('view')==='home' || (!params.has('view') && !params.has('back') && !params.has('person'))))) navigate(0); else sync();
   }
-  window.WinterSample={trial,ownFamily,demoMonth,returnTab,stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view')};
+  window.WinterSample={trial,ownFamily,demoMonth,returnTab,stageView,loadBase,songBoard,fixedBoard,seed,addPractices,stageMap,month,mcLines,expandCaptions,household,person,view:params.get('view'),extraId,linkedShow,addShow};
   document.addEventListener('DOMContentLoaded',()=>{
     const notice=document.querySelector('.demo > summary, .preview-notice > summary');
     if (notice) notice.textContent=trial?'入力テスト · 架空名のみ · 端末内保存':'練習・本番の見本（端末内保存）';

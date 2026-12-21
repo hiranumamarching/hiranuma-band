@@ -1806,7 +1806,19 @@ function publishedCopy(raw) {
   return copy;
 }
 window.BandAPI={create(role){return{...(window.WinterSample && role==='a'?{saveReview}:{}),hasToken:true,endpoint:'架空データ・このブラウザー内保存',configure(){throw Error('プレビューから外部サービスへ接続できません。');},forget(){},async request(action,payload={}){
+const winter=window.WinterSample;
+const show=role==='a' && action==='admin_bootstrap' && winter?.linkedShow && window.location.hash.startsWith('#show=') && await winter.linkedShow();
 let saved;try{saved=localStorage.getItem(KEY);if(saved)h=restore(saved);}catch(e){throw Error('端末内の保存データを読み取れません。初期状態へ戻す操作で復旧できます。');}
+if(show){
+  if(storageError) throw Error(storageError);
+  const next=restore(snapshot(h));
+  if(winter.addShow(next,show,demoNames)){
+    if(localStorage.getItem(KEY)!==saved)throw Error('保存内容が変わりました。リンクを開き直してください。');
+    localStorage.setItem(KEY,snapshot(next));
+    h=next;
+  }
+  if(location.protocol==='https:')history.replaceState(history.state,'',location.pathname+location.search);
+}
 const before=snapshot(h);
 function previewParentToken() {
   const rows=h.context.readTable_('m_households');
