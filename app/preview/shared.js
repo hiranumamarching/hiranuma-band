@@ -152,9 +152,12 @@ window.BandShared = (() => {
   }
   const progressPositions = new Map();
   function timelinePlace(item, places = []) {
-    if (Object.prototype.hasOwnProperty.call(item, '場所自由入力')) return item['場所自由入力'] || '';
-    const stage = readStage(item);
-    if (Object.prototype.hasOwnProperty.call(stage, 'placeText')) return stage.placeText || '';
+    const text = Object.prototype.hasOwnProperty.call(item, '場所自由入力')
+      ? item['場所自由入力'] : readStage(item).placeText;
+    // 旧版の追加公演は、登録場所のある行にも空の自由入力を生成していた。
+    // それ以外の予定では従来どおり、明示された空欄は未定として扱う。
+    const legacyPlace = window.WinterSample && item['予定ID'] === window.WinterSample.extraId && item['場所ID'];
+    if (text !== undefined && !(legacyPlace && text === '')) return text || '';
     return places.find(place => place['場所ID'] === item['場所ID'])?.['名称'] || '';
   }
   function readStage(item) { try { return Object.assign({speakers:[], microphones:[], prepare:[], layoutId:'', changes:''}, JSON.parse(item.stageJSON || '{}')); } catch (_) { return {speakers:[],microphones:[],prepare:[],layoutId:'',changes:''}; } }

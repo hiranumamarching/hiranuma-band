@@ -226,6 +226,11 @@
   let repeatOpened=false;
   async function load() {
     const next = await api.request('admin_bootstrap'); if(next.performanceVersion !== 2) throw new Error('保存APIの更新が必要です。旧APIへの保存を停止しました。管理者に確認してください。'); data = next; rosterDraft = buildRosterDraft();
+    if (window.WinterSample?.view === 'family-flow' && !window.WinterSample.trial &&
+        data.sessions.some(s => s['予定ID'] === window.WinterSample.extraId && s['確定状態'] === '公開')) {
+      location.replace('parent.html?sample=winter&demo=roles&view=flow&v=place1');
+      return;
+    }
     protectedTimes.clear(); practiceNotices.clear(); practiceSlotDrafts.clear();
     newSessionIds.clear(); newMonthIds.clear(); savedSessions.clear(); sessionAddDraft = null;
     data.sessions.forEach(session => savedSessions.set(session['予定ID'], { ...session }));
@@ -2032,16 +2037,18 @@
     advanced.append(grid, pills([['前日', '前日'], ['当日', '当日']], item['日区分'], value => set('日区分', value), '日区分'), pills([['当日進行', '当日進行'], ['ステージ進行', 'ステージ進行']], item.scope, value => set('scope', value, true), '進行の種類'), pills([['予定', '予定'], ['曲', '曲'], ['MC', 'MC'], ['転換', '転換'], ['その他', 'その他']], item['種別'], value => set('種別', value, true), '項目の種別'));
     if (isDay) row.append(field('時刻（未定なら空欄）', item['時刻'], value => set('時刻', value), 'time'));
     row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの台本（全文）':'内容', SantaLines.mapText(item,item['内容']), value=>set('内容',SantaLines.mapText(item,value,true)),'textarea'));
-    const place = field('場所（空欄は未定）', BandShared.timelinePlace(item, data.masters.places), value => {
-      stage.placeText = value; set('stageJSON', JSON.stringify(stage));
-    });
+    const editPlace = (value, refresh = false) => {
+      stage.placeText = value;
+      if (!value.trim() && window.WinterSample && item['予定ID'] === window.WinterSample.extraId) item['場所ID'] = '';
+      set('stageJSON', JSON.stringify(stage), refresh);
+    };
+    const place = field('場所（空欄は未定）', BandShared.timelinePlace(item, data.masters.places), value => editPlace(value));
     place.querySelector('input').maxLength = 200;
     place.querySelector('input').placeholder = '会場名・会場内の具体的な位置';
     (isDay ? row : advanced).append(place);
     const suggestions = el('details'); suggestions.append(el('summary', '場所の候補から入力'));
     suggestions.append(picker('入力補助', placeOptions(item['場所ID']), '', value => {
-      stage.placeText = data.masters.places.find(p => p['場所ID'] === value)?.['名称'] || '';
-      set('stageJSON', JSON.stringify(stage), true);
+      editPlace(data.masters.places.find(p => p['場所ID'] === value)?.['名称'] || '', true);
     }, '未定'));
     (isDay ? row : advanced).append(suggestions);
     const people = el('details'); people.append(el('summary', '個人カード・持ち物・注意点'));

@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','cast1');
+      query.set('v','place1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -278,7 +278,7 @@
       '出演開始','出演終了','終演後、学校へ移動','学校着','楽器を音楽室へ戻し次第、解散'];
     const records=days.map((text,i)=>({'予定ID':key,'項目ID':key+'-D'+i,'日区分':'当日','時刻':t[i],'並び順':i+1,
       scope:'当日進行','種別':'予定','内容':text,'有効':true,'場所ID':i<4||i>=13?'P001':'',
-      '持ち物':i===3?equipment:'',stageJSON:JSON.stringify({placeText:i>=5&&i<=11?venue:''})}));
+      '持ち物':i===3?equipment:'',stageJSON:JSON.stringify(i>=5&&i<=11?{placeText:venue}:{})}));
     // Numbers refer only to the winter demo roster. Do not assign a changed roster.
     const parts=[[0,[3,1],[2,6],[7,8]],[1,[2,6,3],[5,1],[]],[2,[6,4,1],[5,2],[]],
       [4,[7,8,3],[2],[1]],[5,[3,1,5],[6,4],[2]]];

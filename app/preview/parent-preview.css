@@ -122,7 +122,7 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
   .winter-menu .day-schedule-summary strong + strong { border-left:1px solid #baded4; }
   .winter-menu .day-schedule-summary strong span:first-child { font-size:.85rem; letter-spacing:.08em; }
   .winter-menu .day-schedule-summary p {
-    color:#305c56; margin:0; text-align:center; border-top:1px solid #c6e6dd; padding-top:9px; overflow-wrap:anywhere;
+    color:#305c56; font-size:1rem; font-weight:650; margin:0; text-align:center; border-top:1px solid #c6e6dd; padding-top:9px; overflow-wrap:anywhere;
   }
   .winter-menu .day-schedule .time-colon,
   .winter-menu .day-schedule-item strong span {
@@ -152,5 +152,5 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
   }
   .winter-menu .day-schedule-item p { margin:0; }
   .winter-menu .day-schedule-item p:first-of-type { text-wrap:balance; font-size:1rem; font-weight:600; color:#202d3d; }
-  .winter-menu .day-schedule-item p:last-child { font-size:.84rem; color:#606d7c; }
+  .winter-menu .day-schedule-item p:last-child { font-size:.9375rem; color:#606d7c; }
 }
