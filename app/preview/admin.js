@@ -10,6 +10,8 @@
     ['more', '管理・設定', '⚙️', '名簿・締切・公開']
   ] : [['plan', '予定・当番'], ['event', '本番'], ['more', 'その他']];
   const utilityTabs = [['deadline', '締切設定'], ['notify','LINE自動通知'], ['groups','LINE通知先設定'], ['roster', '名簿'], ['references', 'ガイド'], ['publish', '共有日程・公開']];
+  const accessDemo = window.WinterSample && !WinterSample.trial;
+  if (accessDemo) utilityTabs.push(['access','管理者・年度更新']);
   const dirty = { sessions: new Set(), selfPractice: new Set(), dutyAssignments: new Set(), teacherAvailability: new Set(), teachers: new Set(), events: new Set(), timelineItems: new Set(), layouts: new Set(), instruments: new Set(), guideItems: new Set(), annualEvents: new Set() };
   const familyAddDraft = {}; let familyAddOpen = false;
   const newSessionIds = new Set(), newMonthIds = new Set(), savedSessions = new Map(), savedTimelinePlaces = new Map(), placeAddDrafts = new Map();
@@ -23,6 +25,7 @@
   const today = new Date();
   let monthId = window.WinterSample?.demoMonth || window.WinterSample?.month || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   let tab = window.WinterSample ? (window.WinterSample.returnTab==='home'?'event':window.WinterSample.returnTab) : 'plan', rosterTab = 'families', data, busy = false, monthDirty = false, rosterDirty = false, deadlineDraft, rosterDraft = [];
+  if (accessDemo && WinterSample.view === 'access') tab = 'access';
   const dutyKey = r => [r['予定ID'], r['役割'], r['区分']].join('|');
   const availabilityKey = r => [r['先生ID'], r['予定ID'], r['枠']].join('|');
   const proxyEditing = new Set();
@@ -282,7 +285,8 @@
       more.setAttribute('aria-pressed', 'true');
       panel.append(button('‹ ' + tabs.find(([id]) => id === 'more')[1] + 'に戻る', () => more.click(), undefined, 'settings-back'));
     }
-    ({ more: renderMore, notify: renderNotify, groups:()=>LineGroups.render(panel,()=>openLineTab("notify")), deadline: renderDeadline, plan: renderPlan, schedule: renderSchedule, duty: renderDuty, event: renderEvent, publish: renderPublish, roster: renderRoster, references: renderReferences })[tab]();
+    ({ access: () => WinterAccess.render(panel,active,rosterDirty || dirty.teachers.size || hasPendingFamily()),
+      more: renderMore, notify: renderNotify, groups:()=>LineGroups.render(panel,()=>openLineTab("notify")), deadline: renderDeadline, plan: renderPlan, schedule: renderSchedule, duty: renderDuty, event: renderEvent, publish: renderPublish, roster: renderRoster, references: renderReferences })[tab]();
     updateSaveState();
   }
   function openLineTab(next) { tab=next; render(); window.scrollTo(0,0); }
@@ -305,6 +309,7 @@
       groups: '年度の切り替え・テスト送信（見本）',
       notify: '通知の設定・シミュレーション（送信なし）',
       publish: '予定・当番が決まったら月ごとに共有',
+      access: '管理者の追加・交代、卒業・退任の確認',
       roster: '家庭・子ども・先生・使用楽器',
       references: '当番の手順と注意事項'
     };
@@ -314,6 +319,7 @@
         const [, label] = utilityTabs.find(([id]) => id === key);
         const row = button(undefined, () => {
           tab = key; render();
+          if(key==='access')window.scrollTo(0,0);
           panel.querySelector('.settings-back').focus({preventScroll:true});
         });
         row.setAttribute('aria-label', label);
@@ -324,7 +330,7 @@
     };
     group(['deadline', 'groups', 'notify', 'publish']);
     panel.append(el('h2', '登録・資料'));
-    group(['roster', 'references']);
+    group(accessDemo ? ['roster', 'access', 'references'] : ['roster', 'references']);
     const music=button(undefined,()=>PracticeMusic.settings());
     music.setAttribute('aria-haspopup','dialog');
     music.append(el('strong','楽譜の設定・見本'),el('small',WinterSample.trial?'このブラウザの接続先と練習用の見本':'楽譜・音源の追加と接続先の変更'));

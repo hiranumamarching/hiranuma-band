@@ -1,0 +1,27 @@
+.app-shell #workspace:not(.save-needed):has(.ac) > .toolbar{display:none}
+.ac{max-width:630px;margin:0 auto;overflow-wrap:anywhere;line-height:1.55;color:#1e3150}
+.ac .ac-tag{font-size:.82rem;letter-spacing:.02em;font-weight:700;color:#00685e}
+.ac h2{font-size:1.45rem;line-height:1.4;margin:4px 0;outline:none}
+.ac h3{font-size:1.04rem;margin:0;color:#1c3365}
+.ac p{margin:0}
+.ac .ac-note{font-size:.88rem;color:#506078}
+.ac .ac-box{background:white;border:1px solid #d7e1ef;box-shadow:0 2px 8px #0b214007;border-radius:16px;padding:15px;margin:14px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+.ac details.ac-box{display:block;padding:6px 15px}
+.ac details p{padding:9px 0;border-top:1px solid #e8ecf2}
+.ac .ac-row{display:flex;align-items:center;gap:7px;margin:0;min-height:54px;padding:8px 0;border-top:1px solid #e5eaf1}
+.ac .ac-row>:first-child{flex:1;min-width:0}
+.ac .ac-row small{display:block;color:#576982;font-weight:400;line-height:1.45}
+.ac .ac-row .ac-badge{color:#00675f;font-weight:650}
+.ac button,.ac select{border-radius:12px;font-size:1rem;line-height:1.4;min-height:46px;font-weight:650}
+.ac select{display:block;background-color:white;color:#163169;border:1px solid #c5cfe0;padding:9px;width:100%;box-sizing:border-box;margin-top:6px}
+.ac .ac-row select{width:88px;margin:0}
+.ac .ac-row button{padding:6px 11px;flex:none}
+.ac .ac-next,.ac .ac-success{background:#e5f6f1;border:1px solid #90cac3;color:#005e55}
+.ac .ac-success,.ac .ac-error{padding:10px 12px;margin:8px 0;border-radius:12px;font-size:.92rem}
+.ac .ac-off select,.ac .ac-error{background:#fff2ee;border-color:#db9785;color:#982d13}
+.ac .ac-error:empty{display:none}
+.ac button.ac-reset{display:block;margin:auto;color:var(--muted);font-size:.87rem;border:0;background:none}
+.ac .ac-actions{display:flex;gap:8px;position:sticky;bottom:calc(78px + env(safe-area-inset-bottom,0px));background:#f6f7fbfa;padding:8px 0;flex-wrap:wrap}
+.ac .ac-actions .primary{flex:1}
+.ac .ac-actions p{width:100%;margin:0}
+@media(max-height:490px){.ac .ac-actions{position:static}}

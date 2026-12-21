@@ -1709,6 +1709,23 @@ if (window.WinterSample) {
     feed.updates=feed.updates.filter(u=>u.audience==='all'||u.audience===audience());
     return feed;
   };
+  // Role changes are exercises only. They never modify login tokens or the roster.
+  if (audience()==='admin' && !window.WinterSample.trial) window.WinterSample.accessDemo=()=>{
+    if(storageError)throw Error(storageError);
+    const key='WINTER_ACCESS_DEMO_V1';
+    const raw=localStorage.getItem(KEY);
+    const current=JSON.parse(raw || snapshot(h)), props=new Map(current.properties);
+    return {
+      state:JSON.parse(props.get(key)||'null'),
+      save(state){
+        if(localStorage.getItem(KEY)!==raw)throw Error('データが変わりました。再読み込みしてください。');
+        props.set(key,JSON.stringify(state));
+        current.properties=[...props];
+        localStorage.setItem(KEY,JSON.stringify(current));
+        h.properties.set(key,props.get(key));
+      }
+    };
+  };
   if (audience()==='admin') window.WinterSample.notificationDemo=(month,edit)=>{
     if (storageError || (month!=='groups' && !/^20\d\d-\d\d$/.test(month))) throw Error();
     const key='WINTER_NOTIFICATION_DEMO:'+month;
