@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','music4');
+      query.set('v','four1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -517,7 +517,12 @@
     musicOptions.type='button';
     musicOptions.setAttribute('aria-haspopup','dialog');
     musicOptions.onclick=()=>PracticeMusic.settings();
-    home.append(status,history,musicOptions,node('small','dash-note','テスト版 · このブラウザ内だけに保存'));
+    const library=node('div','home-music '+(teacher?'quiet':admin?'staff':'family'));
+    const footer=node('small','dash-note','テスト版 · このブラウザ内だけに保存');
+    home.append(status,history);
+    if (!trial && teacher) home.append(library);
+    if (trial || !teacher) home.append(musicOptions);
+    home.append(footer);
     const stamp=at=>new Date(at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     function drawFeed() {
       posts.replaceChildren();
@@ -584,6 +589,7 @@
           if (panel) {panel.open=true;panel.scrollIntoView({block:'start'});}
         };
       }
+      if (!trial && !teacher) status.append(library);
       PracticeMusic.openRequested();
       status.append(news);
       if (admin) {
@@ -636,10 +642,15 @@
       const path=document.createElementNS(svgNS,'path');
       path.setAttribute('d',icons[icon]);
       svg.append(path);
-      b.append(svg,node('span','',label));
+      b.append(svg,node('span','',icon==='scores'&&!trial?'楽譜・音源':label));
       if(icon==='scores'){
         b.className='open-scores';
-        PracticeMusic.bindDock(menu,b);
+        if (!trial && teacher) {
+          musicOptions.textContent='設定';
+          musicOptions.setAttribute('aria-label','楽譜の設定・見本');
+          library.append(musicOptions);
+        }
+        PracticeMusic.bindDock(trial?menu:library,b);
         return;
       }else b.onclick=()=>navigate(index);
       menu.append(b);

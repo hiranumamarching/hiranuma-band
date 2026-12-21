@@ -75,3 +75,29 @@ dialog.music[open]{display:flex;flex-direction:column}
 .music button.music-unlink{margin:8px auto 0;font-size:14px}
 .music button.music-examples{border-top:1px solid #d9e4ed;border-radius:0;padding-top:14px}
 .music a.music-add{display:block;text-align:center;text-decoration:none;font-weight:700;color:#075e55;background:#e6f6f2;border:1px solid #9ecfc5;padding:13px 6px;border-radius:12px}
+
+/* Winter homes keep music separate from the four navigation destinations. */
+.home-music{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.home-music .open-scores,.home-music .home-upload{
+  display:flex;align-items:center;justify-content:center;gap:10px;box-sizing:border-box;
+  min-height:54px;padding:10px 14px;margin:0;border:1px solid #cdd8eb;border-radius:14px;
+  color:#1b3372;background:#fff;font:700 16px/1.4 system-ui,sans-serif;
+  text-decoration:none;touch-action:manipulation;white-space:nowrap;
+}
+.home-music .open-scores{flex:1;justify-content:flex-start;box-shadow:0 2px 6px #1c325308}
+.home-music .open-scores svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.home-music .open-scores::after{content:'›';margin-left:auto;font-size:21px;line-height:1}
+.home-music .home-upload{color:#20428d;background:#e9efff;font-size:15px}
+.home-music.family .open-scores{background:#086961;border-color:#086961;color:#fff;padding-inline:16px}
+.home-music.quiet{justify-content:center;margin:6px 0 8px}
+.home-music.quiet .open-scores,.home-music.quiet .music-options{
+  flex:none;min-height:44px;margin:0;border:none;padding:6px 10px;background:none;
+  color:#43587e;box-shadow:none;font-size:14px;font-weight:500;gap:6px;text-decoration:underline;text-underline-offset:4px;
+}
+.home-music.quiet .music-options[hidden]{display:none}
+.home-music.quiet .open-scores svg{width:17px;height:17px}
+.home-music.quiet .open-scores::after{content:none}
+.home-music>:active{opacity:.75}
+@media(max-width:360px){
+  .home-music .open-scores,.home-music .home-upload{padding-inline:10px;gap:6px}
+}
