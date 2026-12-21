@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','place1');
+      query.set('v','map1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -487,6 +487,7 @@
     const view=stageView(grid);
     view.refresh(stageWidth,Math.max(3,...stations.map(s=>s[2])));
     group.append(node('div','winter-back','ステージ奥'),view.root,node('div','winter-front','客席側'));
+    if(!edit && window.MapView)window.MapView.fixed(group,grid,layout?.name||'配置図');
     const extra=[...assignments].filter(([key])=>!stations.some(([name])=>key===name));
     if (extra.length) group.append(node('p','muted','配置未定　'+extra.map(([k,p])=>k+'：'+p.label).join('、')));
     return group;

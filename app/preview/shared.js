@@ -133,8 +133,30 @@ window.BandShared = (() => {
       return view;
     }
     const section = el('section', undefined, 'layout-view'); section.append(el('h3', layout.name || '配置図'));
-    const mode = layoutMode(layout); const switches = el('div', undefined, 'layout-controls'); switches.setAttribute('role', 'group'); switches.setAttribute('aria-label', '配置図の表示方式');
-    [['separate', '人と楽器を別表示'], ['combined', '名前＋担当楽器を一体表示']].forEach(([value,label]) => { const button = el('button', label); button.type = 'button'; button.setAttribute('aria-pressed', String(mode === value)); button.addEventListener('click', () => { setLayoutMode(layout,value); const holder = el('div'); section.replaceWith(renderLayout(holder,layout,onSelect)); }); switches.append(button); }); section.append(switches);
+    const viewer = !onSelect && window.WinterSample && window.MapView;
+    const mode = viewer?.family ? 'combined' : layoutMode(layout);
+    if (!viewer?.family) {
+      const switches = el('div', undefined, 'layout-controls');
+      switches.setAttribute('role','group');
+      switches.setAttribute('aria-label','配置図の表示方式');
+      for (const [value,label] of [['separate','人と楽器を別表示'],['combined','名前＋担当楽器を一体表示']]) {
+        const button = el('button',label);
+        button.type='button';
+        button.setAttribute('aria-pressed',String(mode===value));
+        button.onclick=()=>{
+          setLayoutMode(layout,value);
+          const next=renderLayout(el('div'),layout,onSelect,personId);
+          section.replaceWith(next);
+          const fold=next.querySelector('.map-options');
+          if(fold) {
+            fold.open=true;
+            fold.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+          }
+        };
+        switches.append(button);
+      }
+      section.append(switches);
+    }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 400 280'); svg.setAttribute('class', 'layout-board'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `${layout.name || '配置図'}：上から見た相対配置、下が客席側`);
     const text = (x, y, value) => { const node = document.createElementNS(svg.namespaceURI, 'text'); node.setAttribute('x', x); node.setAttribute('y', y); node.setAttribute('text-anchor', 'middle'); node.textContent = value; return node; };
     const shorten = value => String(value).length > 8 ? String(value).slice(0, 7) + '…' : String(value);
@@ -146,9 +168,20 @@ window.BandShared = (() => {
       const title = document.createElementNS(svg.namespaceURI, 'title'); title.textContent = combined ? `${item.label} / ${instrument?.label || '担当楽器未設定'}` : item.label;
       group.append(rect, text(0, combined ? '-3' : '5', shorten(item.label)));
       if (combined) { const second = text(0, 15, shorten(instrument?.label || '担当楽器未設定')); second.setAttribute('class','layout-instrument-line'); group.append(second); }
+      if(viewer?.family && item.kind==='person' && item.memberId && viewer.mine(item.memberId,personId)) {
+        group.classList.add('is-mine');
+        title.textContent='★ '+title.textContent;
+      }
       group.append(title); group.setAttribute('aria-label',title.textContent); if (onSelect) group.addEventListener('click', () => onSelect(item.id)); svg.append(group);
     });
-    svg.append(text(200, 274, '客席側 ↓')); const legend = el('ul', undefined, 'layout-legend'); (layout.items || []).filter(item => mode !== 'combined' || !pairedPerson(layout,item)).forEach(item => legend.append(el('li', `${item.label}${mode === 'combined' && item.kind === 'person' ? `／${pairedInstrument(layout,item.id)?.label || '担当楽器未設定'}` : ''}`))); section.append(svg, legend, el('p', '相対位置の図です。実寸や必要な間隔は会場で確認してください。', 'muted')); if (layout.notes) section.append(el('p', layout.notes, 'note')); container.append(section); return section;
+    svg.append(text(200, 274, '客席側 ↓')); const legend = el('ul', undefined, 'layout-legend'); (layout.items || []).filter(item => mode !== 'combined' || !pairedPerson(layout,item)).forEach(item => legend.append(el('li', `${item.label}${mode === 'combined' && item.kind === 'person' ? `／${pairedInstrument(layout,item.id)?.label || '担当楽器未設定'}` : ''}`)));
+    if (viewer && !container.classList.contains('tp-page')) viewer.mount(container,section,layout,svg,legend);
+    else {
+      section.append(svg,legend,el('p','相対位置の図です。実寸や必要な間隔は会場で確認してください。','muted'));
+      if (layout.notes) section.append(el('p',layout.notes,'note'));
+    }
+    container.append(section);
+    return section;
   }
   const progressPositions = new Map();
   function timelinePlace(item, places = []) {

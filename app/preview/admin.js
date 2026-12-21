@@ -227,10 +227,10 @@
   async function load() {
     const next = await api.request('admin_bootstrap'); if(next.performanceVersion !== 2) throw new Error('保存APIの更新が必要です。旧APIへの保存を停止しました。管理者に確認してください。'); data = next; rosterDraft = buildRosterDraft();
     const familyView = window.WinterSample?.view;
-    if (['family-flow','family-mc'].includes(familyView) && !window.WinterSample.trial &&
+    if (['family-flow','family-mc','family-maps'].includes(familyView) && !window.WinterSample.trial &&
         data.sessions.some(s => s['予定ID'] === window.WinterSample.extraId && s['確定状態'] === '公開')) {
-      const destination = familyView === 'family-mc' ? 'mc' : 'flow';
-      location.replace('parent.html?sample=winter&demo=roles&view='+destination+'&v=cue1');
+      const destination = familyView.slice('family-'.length);
+      location.replace('parent.html?sample=winter&demo=roles&view='+destination+'&v=map1');
       return;
     }
     protectedTimes.clear(); practiceNotices.clear(); practiceSlotDrafts.clear();

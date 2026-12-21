@@ -3,6 +3,7 @@
   const api = BandAPI.create('k');
   const $ = id => document.getElementById(id);
   const state = { data: undefined, monthId: window.WinterSample?.demoMonth || '', guardianId: '', tab: window.WinterSample && !window.WinterSample.ownFamily && window.WinterSample.view!=='answer'?'card':'input', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: window.WinterSample?.person||'', cardSession: '', openSessions: new Set() };
+  if(window.WinterSample) window.WinterSample.isGuardian=id=>state.cards?.guardians?.some(g=>g['保護者ID']===id);
   const tabs = [['input', '出欠・当番回答'], ['share', '予定を見る'], ['guide', '当番・本番ガイド'], ['card', '個人カード']];
   const attendanceKey = (memberId, sessionId) => `${memberId}|${sessionId}`;
   const offerKey = (guardianId, sessionId) => `${guardianId}|${sessionId}`;
@@ -489,9 +490,9 @@
       state.cards = await api.request('parent_card');
       if (state.tab === 'card') {
         render();
-        if (initialView === 'flow' || initialView === 'mc') {
+        if (['flow','mc','maps'].includes(initialView)) {
           const mc = initialView === 'mc';
-          const section = $('panel').querySelector(mc ? '.stage-row[aria-pressed=true]' : '.day-schedule');
+          const section = $('panel').querySelector(initialView==='maps' ? '#personal-layout' : mc ? '.stage-row[aria-pressed=true]' : '.day-schedule');
           const fold = section?.closest('details');
           if (fold) fold.open = true;
           const target = mc ? section : fold || section;
@@ -747,7 +748,7 @@
     const layouts = (data.layouts || []).filter(layout => layout.sessionId === state.cardSession);
     if (layouts.length) { const link = el('a', '公開配置図を確認'); link.href = '#personal-layout'; card.append(link); }
     panel.append(card);
-    if (layouts.length && !(window.WinterSample && state.cardSession==='WINTER-SHOW')) { const section = el('section', undefined, 'card'); section.id = 'personal-layout'; section.append(el('h2', '公開配置図')); layouts.forEach(layout => BandShared.renderLayout(section, layout)); panel.append(section); }
+    if (layouts.length && !(window.WinterSample && state.cardSession==='WINTER-SHOW')) { const section = el('section', undefined, 'card'); section.id = 'personal-layout'; section.append(el('h2', '公開配置図')); layouts.forEach(layout => BandShared.renderLayout(section, layout, null, state.cardPerson)); panel.append(section); }
   }
   function renderGuide(panel) {
     const references = state.data.references || {};

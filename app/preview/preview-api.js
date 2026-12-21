@@ -489,7 +489,7 @@ function parentBootstrap_(auth) {
     members: members,
     months: latestRows_(readTable_('months'), function(row) { return row['月ID']; }),
     sessions: sessions,
-    layouts: publicLayouts_(sessions),
+    layouts: publicLayouts_(sessions, memberIds),
     daySchedule: publicDaySchedule_(sessions),
     events: publicEventNames_(sessions, Boolean(window.WinterSample)),
     inputSessions: inputSessions,
@@ -1550,7 +1550,8 @@ function layoutRows_() {
 function publicLayouts_(sessions, householdIds) {
   const allowed = indexBy_(sessions, '予定ID');
   return layoutRows_().filter(function(row) { return allowed[row.sessionId] && allowed[row.sessionId]['種別'] === '本番'; }).map(function(row) {
-    return { id: row.id, sessionId: row.sessionId, name: row.name, notes: row.notes, items: row.items.map(function(item) { const own = row.sessionId==='WINTER-SHOW' && householdIds && householdIds[item.memberId];
+    return { id: row.id, sessionId: row.sessionId, name: row.name, notes: row.notes, items: row.items.map(function(item) { const own = (row.sessionId==='WINTER-SHOW' || row.sessionId==='WINTER-ENCORE') &&
+        item.kind==='person' && item.memberId && householdIds && Object.prototype.hasOwnProperty.call(householdIds,item.memberId);
       return { id: item.id, kind: item.kind, label: item.label, x: item.x, y: item.y, ...(own?{memberId:item.memberId}:{}) }; }) };
   });
 }
