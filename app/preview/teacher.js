@@ -245,6 +245,7 @@
         row(day,cue,[label,who].filter(Boolean).join('　'));
         const part=el('section',undefined,'tp-mc');
         part.append(el('strong',cue+'　'+who),el('p',t.title||'台本未入力'));
+        if(SantaLines.active(t))SantaLines.render(part.lastChild,t.title);
         script.append(part);
       } else {
         const key=t.kind==='曲'? (++song)+'曲目':t.kind;
@@ -335,6 +336,7 @@
         line.append(el('strong',item.kind==='曲'? ++song+'曲目':item.kind==='MC'?'MC '+(++mc):item.kind));
         if (item.stage.speakerNames.length) line.append(el('small','　'+item.stage.speakerNames.join('・')));
         line.append(el('p',item.title));
+        if(SantaLines.active(item))SantaLines.render(line.lastChild,item.title);
         if (item.stage.changes) line.append(el('small',item.stage.changes,'muted'));
         flow.append(line);
       }

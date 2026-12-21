@@ -1861,6 +1861,10 @@ if(saveBase) h.properties.set('WINTER_STAGE',JSON.stringify(saveBase));
 if (window.WinterSample && ['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action))
   window.WinterSample.loadBase((role === 'k' || role === 't' ? visible : h).properties.get('WINTER_STAGE'));
 if(!['admin_bootstrap','parent_bootstrap','parent_card','teacher_bootstrap'].includes(action)){try{if(window.WinterSample) logChange(action,payload);localStorage.setItem(KEY,snapshot(h));}catch(e){h=restore(before);throw Error('このブラウザーに保存できませんでした。入力内容を残して再試行してください。');}}
+if(winter && !winter.trial && window.SantaLines && ['admin_bootstrap','teacher_bootstrap','parent_bootstrap','parent_card'].includes(action)){
+  window.SantaLines.start(h.properties.get(winter.extraId+'-DIALOGUE-V1'),show?.names);
+  window.SantaLines.project(result.data);
+}
 if(result.data.invites)result.data.invites={households:[],teachers:[]};return result.data;
 }};}};
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('preview-reset').addEventListener('click',()=>{if(confirm('このプレビューの架空データだけを初期状態に戻しますか？')){try{localStorage.removeItem(KEY);location.reload();}catch(e){alert('端末内の保存を変更できません。');}}});if(storageError)document.querySelector('[aria-label="プレビューの説明"]').append(document.createTextNode(storageError));});

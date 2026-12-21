@@ -1384,6 +1384,7 @@
       speaker.append(who);
       const lines = editable(item.title || '（台本未入力）', title+'のセリフ');
       lines.className = 'script-lines';
+      if(SantaLines.active(item))SantaLines.render(lines,item.title);
       part.append(heading, speaker, lines);
       script.append(part);
     }
@@ -1815,7 +1816,7 @@
             const grow=el('div',undefined,'mc-script');
             const input=el('textarea');
             input.rows=2;
-            input.value=item['内容'] || '';
+            input.value=SantaLines.mapText(item,item['内容'] || '');
             input.placeholder='ここにMCの台本を入力';
             input.setAttribute('aria-label',day+' '+prefix+' '+speaker+'の台本');
             const note=el('small',undefined,'mc-note');
@@ -1824,7 +1825,7 @@
               note.textContent=!input.value.trim()?'台本が未入力です':dirty.timelineItems.has(timelineKey(item))?'未保存':'';
             };
             input.addEventListener('input',()=>{
-              item['内容']=input.value;
+              item['内容']=SantaLines.mapText(item,input.value,true);
               mark('timelineItems',timelineKey(item));
               sync();
               more.open=false;
@@ -1839,8 +1840,11 @@
               input.setAttribute('aria-label',day+' '+prefix+'の台本');
               reminder.textContent=draft.microphones.length?'マイクの受け渡しは変更していません。「詳細」で確認できます。':'';
               sync();more.open=false;
-            });
-            line.append(title,grow,speakers,reminder,note);
+            },item);
+            line.append(title);
+            if(SantaLines.active(item))SantaLines.editor(line,grow,input,heading);
+            else line.append(grow);
+            line.append(speakers,reminder,note);
           } else {
             if (detail) row.append(el('small',detail,'muted'));
             line.append(row);
@@ -2022,7 +2026,7 @@
     const advanced=el('details');advanced.append(el('summary',isDay ? '日区分・並び順・種別' : '時刻・日区分・並び順・種別'));
     advanced.append(grid, pills([['前日', '前日'], ['当日', '当日']], item['日区分'], value => set('日区分', value), '日区分'), pills([['当日進行', '当日進行'], ['ステージ進行', 'ステージ進行']], item.scope, value => set('scope', value, true), '進行の種類'), pills([['予定', '予定'], ['曲', '曲'], ['MC', 'MC'], ['転換', '転換'], ['その他', 'その他']], item['種別'], value => set('種別', value, true), '項目の種別'));
     if (isDay) row.append(field('時刻（未定なら空欄）', item['時刻'], value => set('時刻', value), 'time'));
-    row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの台本（全文）':'内容', item['内容'], value=>set('内容',value),'textarea'));
+    row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの台本（全文）':'内容', SantaLines.mapText(item,item['内容']), value=>set('内容',SantaLines.mapText(item,value,true)),'textarea'));
     const place = field('場所（空欄は未定）', BandShared.timelinePlace(item, data.masters.places), value => {
       stage.placeText = value; set('stageJSON', JSON.stringify(stage));
     });
@@ -2059,15 +2063,15 @@
   }
   function stageChoices() { return [...active('guardians').map(p=>[p['保護者ID'],p['表示名']]),...sortedMembers().map(p=>[p['子どもID'],p['氏名']])]; }
   function stageDisplay(item) {
-    const stage=BandShared.readStage(item);const choices=stageChoices();const name=id=>choices.find(([key])=>key===id)?.[1] || '';
-    return {id:item['項目ID'],day:item['日区分'],order:item['並び順'],kind:item['種別'],title:item['内容'],stage:{speakerNames:stage.speakers.map(name).filter(Boolean),prepareNames:stage.prepare.map(name).filter(Boolean),microphones:stage.microphones.map(m=>({label:m.label,fromName:name(m.from),toName:name(m.to)})),layoutId:stage.layoutId,changes:stage.changes}};
+    const stage=BandShared.readStage(item);const choices=stageChoices();const name=id=>SantaLines.name(item,choices.find(([key])=>key===id)?.[1] || '');
+    return {id:item['項目ID'],sessionId:item['予定ID'],day:item['日区分'],order:item['並び順'],kind:item['種別'],title:SantaLines.mapText(item,item['内容']),stage:{speakerNames:stage.speakers.map(name).filter(Boolean),prepareNames:stage.prepare.map(name).filter(Boolean),microphones:stage.microphones.map(m=>({label:m.label,fromName:name(m.from),toName:name(m.to)})),layoutId:stage.layoutId,changes:stage.changes}};
   }
   const stageDetailsOpen = new Map();
-  function mcPeople(stage,key,save) {
+  function mcPeople(stage,key,save,item) {
     const box=el('div',undefined,'mc-people');
     const speaker=key==='speakers';
     const label=speaker?'話す人':'次の曲を準備する人';
-    const names=[...sortedMembers().map(m=>[m['子どもID'],m['氏名']]),
+    const names=[...sortedMembers().map(m=>[m['子どもID'],SantaLines.name(item,m['氏名'])]),
       ...active('guardians').map(g=>[g['保護者ID'],'保護者：'+g['表示名']])];
     function draw(extra=false) {
       box.replaceChildren();
@@ -2093,7 +2097,7 @@
   }
   function mcSettings(item,stage,refreshOverview) {
     const box=el('section',undefined,'mc-settings');
-    const choices=stageChoices();
+    const choices=stageChoices().map(([id,label])=>[id,SantaLines.name(item,label)]);
     const name=id=>choices.find(([key])=>key===id)?.[1] || '未定';
     const micPanel=el('details');
     const title=el('summary');
@@ -2133,7 +2137,7 @@
       save();drawMics();
       list.lastChild.querySelector('select').focus();
     }
-    const speakers=mcPeople(stage,'speakers',save);
+    const speakers=mcPeople(stage,'speakers',save,item);
     box.append(speakers,el('small','選んだ人の個人カードに台本が表示されます。','muted'));
     micPanel.append(title,el('p','話す人が1人なら、追加時に受け取る人の欄に入ります。','muted'),list,button('＋ 受け渡しを追加',add));
     drawMics();update();
@@ -2144,7 +2148,7 @@
     }
     describePrep();
     prep.append(prepTitle,el('p','演奏の準備を始めてほしい人を選ぶと、個人カードに「次の準備」と表示されます。','muted'),
-      mcPeople(stage,'prepare',()=>{save();describePrep();}));
+      mcPeople(stage,'prepare',()=>{save();describePrep();},item));
     box.append(micPanel,warning,prep);
     if (stage.layoutId || stage.changes) {
       const legacy=el('details');

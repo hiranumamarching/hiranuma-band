@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','santa1');
+      query.set('v','voice1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -177,19 +177,28 @@
   // One fixed, anonymised script. The private URL fragment holds the key,
   // never the published code, query string, or local snapshot.
   const sealedScript='8uf5xdbXUSdgDCuPGDBv5mJoFDcplS+kvlFDGRtyI6EhiR57CpsN5gVWSNHQQaHPAAEl4B/ZOHqEPEtVUCxm+hiEnq6NrNvZV/3HzRTWqHfHgt/K3GGNEeyT03JTw63hgSKiRu1SJhaAzuErQGAyQbNp6jIFqBz/+609jgTKpQ4k8Efb3/imWlKzxNUyOojOnOKQKcrKwtCzXXXeOhqSco37H9Bb/hDHEk9Km152uLYOoYrnBtsZ+U2T9Qic7g7uBUiiBBuN7f9VzncMkp6Td1tP+6Bv46bD3Iv1fCYTMO7HobNpg7rN5VPjkz9EvQ4mn/9yX1Z39/YJdHDkkYlGBMMQCfxxJOCbBbbwzDweQlFT4I2c99raFJdabM+J8Kf5Iapvm5hy9Uxc+PCuN3PWfZK9GjW3BM4KDqZWmpsqx4EFSjz+X7KJbJXIFmbqUyLmBNZUA1KRWh9GW7OLRY3JanPxNry6HgL7k4PZDse8lP1AqWY0kPssxKBhbOaO5SyWgcrkun/073s7NzK/sr1C5b1clBGYIhhx42YGe+1T0s6nYYy8LSVm7n22cxviAUpp3chl6nCjzaGoJG4KtdZ1JWICJWONAsznSSqZO4swCyQtDSrDKSYkNOi64IuvTQcuVyCpo2n7wrIh+1NBprjcAmOMtLPVHZHOUP+6Sgg3yoeHPGWlEtRJdcKOwUwmRH8DovMe5XBiQ8BI99Dm1pwJgVMQQrjY5earp94273QqiVM9vWZd3/f8dsuDNKxydtlh/MsxoYnYY8GTt9Mb8iwddFP9oBYSFoqcQMBaWTKjXv7sP0Xgo9+ioJL5O5l0teUzSvNCYGuEEbKGhDUlW0tuky28IikrV7Ajuy4EggAbSyLzn1oqvrJfNFembRzF1r+7uKJsjvq1ivNZugZrmRSuQeiMq6Ink+Q2rf60bWZDdcegXoO79HJM6GeLuHuuVZA3aUWKaVHD4STGj70988o7rEG9UJ3Jq5+7IR+EvNKG2Ig1ruyvdRvhDeWSdLJF352JY5q0sGNYh4HY2WvP2kWh08WrD6i00OvtcqKQ6rmrTHyPmACrvZW6nc2ydzn/eq1GRwBR6tE8CAK6S5R8vRdVfu3wR0bLn6kSSG0EGMYiq1s0M8dq2Wf6iuE153rvWLPGRHqMUrZ18YeCAhamW4iT961TO5xY0ASokpTFJrbWkzVqyCHOIIpZSR/36p0CcHBZyCqGq9xscSQWOddyALwqL6XfnlbB9PHBG1096c0uesUqR9CncHvKHT99NABwC58bSvrf56Yk6oVhCcI/B014UI41kXRyANXWQfZl+4kepgmrRGLMdIES7jM4h+BUVmc3WdsKDEeWqWWQgzwmrouJpwm6ttTXXmAe0c0lvoQsOdXa5GoKJ5XpS4decq2sHri6BNsVinqyaExmJXnfqWrbuSAZBIBjSXxVsRmUclbcrl3pmeeW4UVbUj0/pg0/UWKz9lfxzZJv9tM2hFOP1ny0VZB5nPRfh8Tn6P3L9Guf5CKJxJnuLc2uWGLBYFwn2Eq/e0SG7jmZ7DLflIWY2jHwHrLQS8sgRZl18DINI5YoeK835MvjFISws5gWtV91A3+yGTeW8ndM1DOGoo7Mh3IMB4pWgWAdImyiK8RxODvyfIEk6q7I';
-  async function readScript(token){
+  async function readScript(token,voices){
     const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
     try{
       const packed=bytes(sealedScript);
       const key=await crypto.subtle.importKey('raw',bytes(token.replace(/-/g,'+').replace(/_/g,'/')),'AES-GCM',false,['decrypt']);
       const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12)},key,packed.slice(12));
-      return JSON.parse(new TextDecoder().decode(data));
+      const script=JSON.parse(new TextDecoder().decode(data));
+      if(voices){
+        const parts=bytes(voices.replace(/-/g,'+').replace(/_/g,'/'));
+        const names=await crypto.subtle.decrypt({name:'AES-GCM',iv:parts.slice(0,12),
+          additionalData:new TextEncoder().encode('winter-santa-speakers')},key,parts.slice(12));
+        script.names=new TextDecoder().decode(names).split('|');
+      }
+      return script;
     }catch{throw Error('台本のリンクを最後まで開いてください。保存内容は変更していません。');}
   }
   async function linkedShow() {
     if(trial || !adminPage || !location.hash.startsWith('#show=')) return;
-    const fragment=location.hash.slice(6);
-    const script=fragment.length===43?await readScript(fragment):null;
+    const [fragment,voices,extra]=location.hash.slice(6).split('.');
+    if(extra!==undefined || voices!==undefined && (!voices || voices.length>180 || fragment.length!==43))
+      throw Error('台本のリンクを最後まで開いてください。');
+    const script=fragment.length===43?await readScript(fragment,voices):null;
     const token=script?.schedule||fragment;
     if(token.length>256) throw Error('本番のリンクを確認してください。');
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
@@ -197,7 +206,7 @@
       throw Error('本番のリンクが途中で切れているか、内容が異なります。');
     const raw=atob(token.replace(/-/g,'+').replace(/_/g,'/'));
     const [date,title,venue,times]=new TextDecoder().decode(Uint8Array.from(raw,c=>c.charCodeAt(0))).split('|');
-    return {date,title,venue,t:times.match(/.{4}/g).map(v=>v.slice(0,2)+':'+v.slice(2)),script:script?.rows};
+    return {date,title,venue,t:times.match(/.{4}/g).map(v=>v.slice(0,2)+':'+v.slice(2)),script:script?.rows,names:script?.names};
   }
   function addDialogue(h,script,demoNames){
     const marker=extraId+'-DIALOGUE-V1';

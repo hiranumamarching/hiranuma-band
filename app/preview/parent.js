@@ -703,6 +703,10 @@
           line.append(label);
           BandShared.renderLayout(line,layout,null,state.cardPerson);
           summary.append(line);
+        } else if(SantaLines.active(cue)){
+          const part=el('div');
+          SantaLines.render(part,cue.title);
+          summary.append(part,el('p',cue.roles[state.cardPerson].join('・')));
         } else summary.append(el('p',cue.title+'　'+cue.roles[state.cardPerson].join('・')));
       }
       if (!cues.length && !duties.length) summary.append(el('p','担当の登録はありません。'));
@@ -719,7 +723,7 @@
     if (!assigned.length && !stageItems.some(item=>item.roles?.[state.cardPerson]?.length)) card.append(el('p', 'この人に割り当てられた進行項目はありません。担当なしと欠席は別です。出欠は「出欠・当番回答」で確認してください。', 'muted'));
     for (const day of ['前日', '当日']) { const items = assigned.filter(item => item['日区分'] === day); if (!items.length) continue; card.append(el('h3', day)); items.forEach(item => { const section = el('article', undefined, 'slot'); section.append(el('h3', `${item['時刻'] || '時刻未設定'} · ${item['内容']}`)); if (item['種別']) section.append(el('p', item['種別'], 'badge')); section.append(el('p', `場所：${BandShared.timelinePlace(item, data.places || []) || '未定'}`)); if (item['持ち物']) section.append(el('p', `持ち物：${item['持ち物']}`)); if (item['注意点']) section.append(el('p', `注意点：${item['注意点']}`, 'note')); card.append(section); }); }
     const stageRoles=stageItems.filter(item=>item.roles?.[state.cardPerson]?.length).sort(BandShared.stageOrder);
-    if(stageRoles.length){card.append(el('h3','演奏中のあなたの役割'));stageRoles.forEach(item=>{const section=el('article',undefined,'slot');section.append(el('h3',`${item.day} ${item.kind} · ${item.title}`),el('p',item.roles[state.cardPerson].join('・')));BandShared.stageSummary({...item,stage:{...item.stage,layoutName:(data.layouts || []).find(l=>l.id===item.stage.layoutId)?.name}}).forEach(line=>section.append(el('p',line)));card.append(section);});}
+    if(stageRoles.length){card.append(el('h3','演奏中のあなたの役割'));stageRoles.forEach(item=>{const section=el('article',undefined,'slot');section.append(el('h3',`${item.day} ${item.kind} · ${item.title}`),el('p',item.roles[state.cardPerson].join('・')));if(SantaLines.active(item))SantaLines.render(section.firstChild,item.title);BandShared.stageSummary({...item,stage:{...item.stage,layoutName:(data.layouts || []).find(l=>l.id===item.stage.layoutId)?.name}}).forEach(line=>section.append(el('p',line)));card.append(section);});}
     const layouts = (data.layouts || []).filter(layout => layout.sessionId === state.cardSession);
     if (layouts.length) { const link = el('a', '公開配置図を確認'); link.href = '#personal-layout'; card.append(link); }
     panel.append(card);
