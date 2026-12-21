@@ -36,7 +36,7 @@
         if (/^M[0-9]{3}$/.test(person)) query.set('person',person);
       }
       if(trial){query.set('trial','start');query.set('v','site1');}
-      query.set('v','encore1');
+      query.set('v','santa1');
       item.href=file+'?'+query;
     }
     roles.append(item);
@@ -173,25 +173,87 @@
   // A second rehearsal is opt-in. Keep its date, venue and movement times
   // out of the public bundle. Never accept arbitrary event data from a URL.
   const extraId='WINTER-ENCORE';
+  const shortNarration='サンタのナレーションで演奏開始。2番のあと、テンポが落ちて約4小節後に掛け合いを再開。出演者、続いて客席と一緒にサンタを起こし、シンバルの合図で元のテンポへ。';
+  // One fixed, anonymised script. The private URL fragment holds the key,
+  // never the published code, query string, or local snapshot.
+  const sealedScript='8uf5xdbXUSdgDCuPGDBv5mJoFDcplS+kvlFDGRtyI6EhiR57CpsN5gVWSNHQQaHPAAEl4B/ZOHqEPEtVUCxm+hiEnq6NrNvZV/3HzRTWqHfHgt/K3GGNEeyT03JTw63hgSKiRu1SJhaAzuErQGAyQbNp6jIFqBz/+609jgTKpQ4k8Efb3/imWlKzxNUyOojOnOKQKcrKwtCzXXXeOhqSco37H9Bb/hDHEk9Km152uLYOoYrnBtsZ+U2T9Qic7g7uBUiiBBuN7f9VzncMkp6Td1tP+6Bv46bD3Iv1fCYTMO7HobNpg7rN5VPjkz9EvQ4mn/9yX1Z39/YJdHDkkYlGBMMQCfxxJOCbBbbwzDweQlFT4I2c99raFJdabM+J8Kf5Iapvm5hy9Uxc+PCuN3PWfZK9GjW3BM4KDqZWmpsqx4EFSjz+X7KJbJXIFmbqUyLmBNZUA1KRWh9GW7OLRY3JanPxNry6HgL7k4PZDse8lP1AqWY0kPssxKBhbOaO5SyWgcrkun/073s7NzK/sr1C5b1clBGYIhhx42YGe+1T0s6nYYy8LSVm7n22cxviAUpp3chl6nCjzaGoJG4KtdZ1JWICJWONAsznSSqZO4swCyQtDSrDKSYkNOi64IuvTQcuVyCpo2n7wrIh+1NBprjcAmOMtLPVHZHOUP+6Sgg3yoeHPGWlEtRJdcKOwUwmRH8DovMe5XBiQ8BI99Dm1pwJgVMQQrjY5earp94273QqiVM9vWZd3/f8dsuDNKxydtlh/MsxoYnYY8GTt9Mb8iwddFP9oBYSFoqcQMBaWTKjXv7sP0Xgo9+ioJL5O5l0teUzSvNCYGuEEbKGhDUlW0tuky28IikrV7Ajuy4EggAbSyLzn1oqvrJfNFembRzF1r+7uKJsjvq1ivNZugZrmRSuQeiMq6Ink+Q2rf60bWZDdcegXoO79HJM6GeLuHuuVZA3aUWKaVHD4STGj70988o7rEG9UJ3Jq5+7IR+EvNKG2Ig1ruyvdRvhDeWSdLJF352JY5q0sGNYh4HY2WvP2kWh08WrD6i00OvtcqKQ6rmrTHyPmACrvZW6nc2ydzn/eq1GRwBR6tE8CAK6S5R8vRdVfu3wR0bLn6kSSG0EGMYiq1s0M8dq2Wf6iuE153rvWLPGRHqMUrZ18YeCAhamW4iT961TO5xY0ASokpTFJrbWkzVqyCHOIIpZSR/36p0CcHBZyCqGq9xscSQWOddyALwqL6XfnlbB9PHBG1096c0uesUqR9CncHvKHT99NABwC58bSvrf56Yk6oVhCcI/B014UI41kXRyANXWQfZl+4kepgmrRGLMdIES7jM4h+BUVmc3WdsKDEeWqWWQgzwmrouJpwm6ttTXXmAe0c0lvoQsOdXa5GoKJ5XpS4decq2sHri6BNsVinqyaExmJXnfqWrbuSAZBIBjSXxVsRmUclbcrl3pmeeW4UVbUj0/pg0/UWKz9lfxzZJv9tM2hFOP1ny0VZB5nPRfh8Tn6P3L9Guf5CKJxJnuLc2uWGLBYFwn2Eq/e0SG7jmZ7DLflIWY2jHwHrLQS8sgRZl18DINI5YoeK835MvjFISws5gWtV91A3+yGTeW8ndM1DOGoo7Mh3IMB4pWgWAdImyiK8RxODvyfIEk6q7I';
+  async function readScript(token){
+    const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+    try{
+      const packed=bytes(sealedScript);
+      const key=await crypto.subtle.importKey('raw',bytes(token.replace(/-/g,'+').replace(/_/g,'/')),'AES-GCM',false,['decrypt']);
+      const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12)},key,packed.slice(12));
+      return JSON.parse(new TextDecoder().decode(data));
+    }catch{throw Error('台本のリンクを最後まで開いてください。保存内容は変更していません。');}
+  }
   async function linkedShow() {
     if(trial || !adminPage || !location.hash.startsWith('#show=')) return;
-    const token=location.hash.slice(6);
+    const fragment=location.hash.slice(6);
+    const script=fragment.length===43?await readScript(fragment):null;
+    const token=script?.schedule||fragment;
     if(token.length>256) throw Error('本番のリンクを確認してください。');
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
     if(Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')!=='ad4de81a8504a9cdfb1a5616207b33910df74b279ecd8ae60a4adde95eac4034')
       throw Error('本番のリンクが途中で切れているか、内容が異なります。');
     const raw=atob(token.replace(/-/g,'+').replace(/_/g,'/'));
     const [date,title,venue,times]=new TextDecoder().decode(Uint8Array.from(raw,c=>c.charCodeAt(0))).split('|');
-    return {date,title,venue,t:times.match(/.{4}/g).map(v=>v.slice(0,2)+':'+v.slice(2))};
+    return {date,title,venue,t:times.match(/.{4}/g).map(v=>v.slice(0,2)+':'+v.slice(2)),script:script?.rows};
   }
-  function addShow(h,{date,title,venue,t},demoNames) {
+  function addDialogue(h,script,demoNames){
+    const marker=extraId+'-DIALOGUE-V1';
+    if(!script || h.properties.has(marker))return false;
+    const db=h.context;
+    const stage=h.admin('admin_bootstrap').timelineItems.filter(r=>r['予定ID']===extraId && r.scope==='ステージ進行' && r['有効']!==false)
+      .sort((a,b)=>a['並び順']-b['並び順']);
+    const intro=stage.find(r=>r['項目ID']===extraId+'-T9');
+    const song=stage.find(r=>r['項目ID']===extraId+'-T10');
+    if(!song || song['種別']!=='曲' || song['内容']!==songs[5][0])
+      throw Error('対象の曲が変更または削除されています。元の本番は変更していません。');
+    const roster=new Map(db.readTable_('m_members').map(m=>[m['子どもID'],m]));
+    const players=[5,10];
+    const demo=players.every(i=>{
+      const m=roster.get(member(i));
+      return m && db.asBoolean_(m['在籍']) && m['氏名']===demoNames[i-1];
+    });
+    const names=demo?players.map(i=>demoNames[i-1]):['話者A','話者B'];
+    names.push('2人');
+    const lines=script.map(([speaker,line,note],i)=>{
+      const text=names[speaker]+'　'+line;
+      if(!note)return text;
+      const cue='【'+note+'】';
+      return i===0||i===3?cue+'\n'+text:text+'\n'+cue;
+    });
+    const replace=intro?.['種別']==='MC' && intro['内容']===shortNarration;
+    const firstId=replace?intro['項目ID']:extraId+'-INTRO';
+    const secondId=extraId+'-DIALOGUE';
+    const make=(id,text,base)=>{
+      const details=JSON.parse(base?.stageJSON||'{}');
+      if(!details.speakers?.length)details.speakers=demo?players.map(member):[];
+      return {...(base||song),'項目ID':id,'種別':'MC','内容':text,stageJSON:JSON.stringify(details),
+        ...(!base?{'担当':'','担当自由入力':'','持ち物':'','注意点':'','場所ID':''}:{})};
+    };
+    const before=make(firstId,lines.slice(0,3).join('\n'),replace?intro:null);
+    const after=make(secondId,lines.slice(3).join('\n'));
+    // Only the unchanged placeholder is replaced. Keep custom cues and all
+    // other edits, including draft/public separation and the existing song ID.
+    const ordered=stage.filter(r=>!replace || r!==intro);
+    ordered.splice(ordered.indexOf(song),1,before,song,after);
+    const edits=[];
+    ordered.forEach((r,i)=>{
+      if(r===before || r===after || Number(r['並び順'])!==i+1)edits.push({...r,'並び順':i+1});
+    });
+    db.appendObjects_('timeline_items',edits);
+    h.properties.set(marker,firstId);
+    return true;
+  }
+  function addShow(h,{date,title,venue,t,script},demoNames) {
     const db=h.context;
     const rows=db.readTable_('sessions');
     const key=extraId;
     const own=rows.filter(s=>s['予定ID']===key).at(-1);
     if(own){
       if(own['確定状態']==='削除') throw Error('この見本は削除済みです。再登録はしていません。');
-      return false;
+      return addDialogue(h,script,demoNames);
     }
     if(rows.some(s=>s['日付']===date)) throw Error('同じ日付の記録があるので、追加せずに残しました。「予定・当番」を確認してください。');
     const event={'予定ID':key,'月ID':month,'日付':date,'種別':'本番','場所ID':'P001','集合場所ID':'P001',
@@ -232,10 +294,11 @@
     play(1);play(2);
     say(7,'今日はクリスマスなので、クリスマスソングを演奏します。まずはジングルベルです。お聞きください。');
     play(4);say(5,mcLines[3].text);
-    say(0,'サンタのナレーションで演奏開始。2番のあと、テンポが落ちて約4小節後に掛け合いを再開。出演者、続いて客席と一緒にサンタを起こし、シンバルの合図で元のテンポへ。');
+    say(0,shortNarration);
     play(5,'ナレーションとシンバルの合図を確認');
     say(4,mcLines[4].text);say(1,mcLines[5].text);play(6,'配置・担当は未確認');say(0,'ありがとうございました！');
     h.admin('admin_save_timeline_items',{records});
+    addDialogue(h,script,demoNames);
     // Share just this sample among local preview roles. Never publish the whole month.
     if(db.publishedMonths_().some(m=>m['月ID']===month)){
       db.appendObjects_('sessions',[{...db.readTable_('sessions').find(s=>s['予定ID']===key),'確定状態':'公開'}]);

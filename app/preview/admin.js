@@ -1286,6 +1286,7 @@
     return event;
   }
   const selectedEvents = new Map();
+  let openDialogue=window.WinterSample?.view==='santa';
   const eventChoice=s=>s['予定ID']===window.WinterSample?.extraId
     ?sessionLabel(s).replace(' クリスマスコンサート（見本）','（見本）'):sessionLabel(s);
   if(window.WinterSample) window.WinterSample.selectShow=id=>selectedEvents.set(monthId,id);
@@ -1481,7 +1482,7 @@
     back.id = 'event-back'; actions.append(back); panel.append(actions);
     if (!candidates.length) panel.append(el('section', '「予定・当番」タブで予定の種別を「本番」にすると、ここで編集できます。', 'card warning'));
     else {
-      const preferred=selectedEvents.get(monthId) || (['encore','home',null].includes(window.WinterSample?.view) && window.WinterSample.extraId);
+      const preferred=selectedEvents.get(monthId) || (['santa','encore','home',null].includes(window.WinterSample?.view) && window.WinterSample.extraId);
       let selectedId = (candidates.find(s=>s['予定ID']===preferred) || candidates[0])['予定ID'];
       actions.append(button('出欠・当番を編集', () => editSession(candidates.find(s => s['予定ID'] === selectedId))));
       const selector = el('section', undefined, 'card event-selector');
@@ -1494,6 +1495,13 @@
         }, '編集する本番'));
       }
       selector.append(body); panel.append(selector); draw();
+      if(openDialogue && selectedId===window.WinterSample.extraId){
+        openDialogue=false;
+        requestAnimationFrame(()=>{
+          const row=body.querySelector('.santa-intro') || body.querySelector('.santa-dialogue');
+          row?.scrollIntoView({block:'start'});
+        });
+      }
     }
     const references = data.references || {};
     const annual=el('details',undefined,'plan-fold');annual.append(el('summary','年間の本番候補・資料'));annual.append(references.status === 'ready' ? referenceEventEditor(references.annualEvents || []) : referenceImportCard());panel.append(annual);
@@ -1683,7 +1691,9 @@
     timeFields.forEach(key => essentials.append(field(key + '（未定可）', session[key], value => { session[key] = value; mark('sessions', sessionId); }, 'time')));
     heading.append(essentials, el('p', '時刻の空欄は「未定」で保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => { session[key] = ''; }); mark('sessions', sessionId); render(); }), placePicker(session, () => render()), field('共有備考', session['備考'], value => { session['備考'] = value; mark('sessions', sessionId); }, 'textarea'));
 
-    let view=eventViews.get(sessionId)||(['stage','layout','review'].includes(window.WinterSample?.view)?window.WinterSample.view:'day');
+    let view=eventViews.get(sessionId)||(openDialogue && sessionId===window.WinterSample.extraId?'stage':
+      ['stage','layout','review'].includes(window.WinterSample?.view)?window.WinterSample.view:'day');
+    if(openDialogue && view==='stage')eventViews.set(sessionId,view);
     const timeline=data.timelineItems.filter(item=>item['予定ID']===sessionId);
     const toolbar=el('div',undefined,'event-toolbar');const tabsBox=el('div',undefined,'event-view-tabs');const actions=el('div',undefined,'event-actions');const body=el('div');
     const rows=()=>timeline.filter(item=>item['有効']!==false && (view==='stage'?item.scope==='ステージ進行':item.scope!=='ステージ進行')).sort((a,b)=>(a['日区分']==='前日'?0:1)-(b['日区分']==='前日'?0:1)||(view==='stage'?Number(a['並び順']||0)-Number(b['並び順']||0):BandShared.compareTimeline(a,b)));
@@ -1795,7 +1805,13 @@
             const speaker=stage.speakerNames.join('、') || '未指定';
             row.replaceChildren(el('span','詳細'));
             row.setAttribute('aria-label',prefix+'の担当・マイクなどの詳細');
-            title.append(el('strong',prefix),el('span',original?.label || '台本'),row);
+            let heading=original?.label || '台本';
+            if(sessionId===window.WinterSample?.extraId && timeline.some(t=>t['項目ID']===sessionId+'-DIALOGUE')){
+              const first=timeline.some(t=>t['項目ID']===sessionId+'-INTRO')?'-INTRO':'-T9';
+              if(item['項目ID']===sessionId+first){heading='サンタ・曲の前';line.classList.add('santa-intro');}
+              if(item['項目ID']===sessionId+'-DIALOGUE'){heading='サンタ・2番の後';line.classList.add('santa-dialogue');}
+            }
+            title.append(el('strong',prefix),el('span',heading),row);
             const grow=el('div',undefined,'mc-script');
             const input=el('textarea');
             input.rows=2;

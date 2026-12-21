@@ -107,3 +107,4 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
 .schedule-detail .practice-places dd {margin:0;overflow-wrap:anywhere}
 #workspace .schedule-detail .schedule-answer {display:block;min-height:44px;width:auto;margin:0 6px 2px auto;background:transparent;box-shadow:none;border:0;padding:8px 10px;font-size:14px;font-weight:600;color:#234880;text-decoration:underline;text-underline-offset:3px}
 #workspace .schedule-detail .music-day {margin-block:5px 9px;min-height:44px}
+#workspace .stage-list .stage-row,#workspace .stage-cues h3,#workspace .personal-timeline .slot h3,#workspace .family-notes~p {white-space:pre-wrap;overflow-wrap:anywhere}
