@@ -114,7 +114,28 @@ window.PracticeMusic=(()=>{
     return canvas;
   }
   const validUrl=value=>typeof value==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{30,160}\/exec$/.test(value);
+  // The member invitation contains only Drive destinations. Drive enforces access.
+  const member=!sample.trial && ['parent','teacher'].includes(role);
+  const memberKey='hiranuma.winter.memberMusic.v1';
+  async function memberLinks(){
+    const fragment=location.hash.startsWith('#scores=')?location.hash.slice(8):'';
+    let invitation=fragment;
+    try{invitation ||= localStorage.getItem(memberKey);}catch{}
+    if(!invitation || !/^[\w-]{33}(?:\.[\w-]{33}){2}~[\w-]{86}$/.test(invitation))return null;
+    const [ids,signature]=invitation.split('~');
+    const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    // Only the independent public verification key is shipped with the preview.
+    const key=await crypto.subtle.importKey('raw',bytes('BNDuYgeq6dmbLZhjKUkERKqe4a497HVwy64foZOXV09v/zSupeKRemmwqr5JvTlKOuNtgkuyEb1oPMmAjASUpLM='),
+      {name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+    if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,bytes(signature),new TextEncoder().encode(ids)))return null;
+    if(fragment){
+      try{localStorage.setItem(memberKey,invitation);}catch{}
+    }
+    return ids.split('.');
+  }
+  const shared=member?memberLinks().catch(()=>null):null;
   function libraryUrl(){
+    if(member)return '';
     const url=read().libraryUrl;
     return validUrl(url)?url:'';
   }
@@ -319,6 +340,28 @@ window.PracticeMusic=(()=>{
       reset('楽譜と音源');
       const url=libraryUrl();
       const area=el('div','music-library');
+      if(member){
+        main.append(area,button(day?'この日の教材に戻る':'見本の楽譜・基礎練習を見る',draw,'music-examples'));
+        area.append(el('p','','共有先を確認中…'));
+        shared.then(ids=>{
+          area.replaceChildren();
+          if(!ids){
+            area.append(el('p','','初回は連絡係から届いた楽譜用リンクで開いてください。'));
+            return;
+          }
+          const [folder,pdf,audio]=ids;
+          area.append(el('strong','','朝のマーチ　／　練習用の見本'));
+          for(const [id,title,note] of [[pdf,'楽譜を見る ↗','鍵盤 · PDF · 4小節'],[audio,'音源を聴く ↗','WAV · 10秒']]){
+            const a=driveLink('https://drive.google.com/file/d/'+id+'/view');
+            a.append(el('strong','',title),el('small','',note));
+            area.append(a);
+          }
+          const all=driveLink('https://drive.google.com/drive/folders/'+folder);
+          all.textContent='共有フォルダを開く ↗';
+          area.append(all,el('p','','共有されたGoogleアカウントで開きます。「アクセス権が必要です」と出たら、アカウントを確認してください。'));
+        });
+        return;
+      }
       if(url){
         const link=driveLink(url);
         link.append(el('strong','','楽譜と音源を開く ↗'),el('small','','Google ドライブ · 平沼アカウント用'));
@@ -370,7 +413,7 @@ window.PracticeMusic=(()=>{
           link.textContent='楽譜と音源を開く ↗';
           main.append(link);
         }else if(!sample.trial){
-          main.append(button('楽譜・音源の一覧を設定',library,'music-back'));
+          main.append(button(member?'共有の楽譜と音源を開く ›':'楽譜・音源の一覧を設定',library,'music-back'));
         }
       }else main.append(button('‹ 楽譜と音源に戻る',library,'music-back'));
       if(!day)group(['一覧','お気に入り','最近開いた'],['all','favorites','recent'].indexOf(mode),i=>{
