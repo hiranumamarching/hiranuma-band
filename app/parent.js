@@ -2,7 +2,7 @@
 (() => {
   const api = BandAPI.create('k');
   const $ = id => document.getElementById(id);
-  const state = { data: undefined, monthId: '', guardianId: '', tab: 'share', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: '', cardSession: '', openSessions: new Set() };
+  const state = { data: undefined, monthId: '', guardianId: '', tab: BandAPI.device?.('k')?'card':'share', guideTab: 'duty', attendance: new Map(), offers: new Map(), busy: false, savedDrafts: false, saveFeedback: { kind: 'idle', text: '' }, cards: undefined, cardLoading: false, cardPerson: '', cardSession: '', openSessions: new Set() };
   const tabs = [['input', '出欠・当番の回答'], ['share', '練習・本番日程'], ['guide', '当番・本番ガイド'], ['card', '個人カード']];
   const attendanceKey = (memberId, sessionId) => `${memberId}|${sessionId}`;
   const offerKey = (guardianId, sessionId) => `${guardianId}|${sessionId}`;
@@ -166,10 +166,17 @@
     const data = state.cards; const sessions = (data.sessions || []).slice().sort((a,b) => a['日付'].localeCompare(b['日付']));
     const heading = el('section', undefined, 'card'); heading.append(el('h2', 'この家庭の個人カード'), el('p', '公開済みの本番だけを表示します。保護者と子どもを切り替え、各人の担当を確認できます。', 'muted'), button('個人カードを再読み込み', () => { state.cards = undefined; render(); })); panel.append(heading);
     if (!sessions.length) { panel.append(el('section', '公開済みの本番はありません。', 'card')); return; }
-    if (!sessions.some(s => s['予定ID'] === state.cardSession)) state.cardSession = sessions[0]['予定ID'];
+    if (!sessions.some(s => s['予定ID'] === state.cardSession)) {
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
+      state.cardSession = (sessions.find(s=>s.日付>=today)||sessions.at(-1)).予定ID;
+    }
     const people = [...(data.guardians || []).map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...(data.members || []).map(person => [person['子どもID'], `子ども：${person['氏名']}`])];
     if (!people.some(([id]) => id === state.cardPerson)) state.cardPerson = people[0]?.[0] || '';
     panel.append(pills(sessions.map(session => [session['予定ID'], `${session['日付']} ${(data.events || []).find(event => event['予定ID'] === session['予定ID'])?.['本番名'] || '本番名未設定'}`]), state.cardSession, id => { state.cardSession = id; render(); }, '個人カードの本番'), pills(people, state.cardPerson, id => { state.cardPerson = id; render(); }, '個人カードの対象'));
+    if(BandAPI.device?.('k') && (data.sessions||[]).some(s=>s.予定ID===state.cardSession) && /^SHOW-/.test(state.cardSession)){
+      const link=el('a','本番の流れ・MC・配置図を開く','card');
+      link.href='show.html#s='+encodeURIComponent(state.cardSession);panel.append(link);
+    }
     const event = (data.events || []).find(event => event['予定ID'] === state.cardSession);
     const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${event[key]}`)); }); panel.append(info);
     const dayCard = el('section', undefined, 'card');

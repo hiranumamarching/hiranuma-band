@@ -13,21 +13,25 @@ window.BandAPI = (() => {
     const cardOnly = role === 'k' && cardKey !== undefined;
     const key = `hiranuma.app.token.${role}`;
     const url = new URL(location.href);
-    const incoming = url.searchParams.get(role);
-    let token = cardOnly ? cardKey : incoming === null ? storageGet(key) : incoming;
+    const registered=storageGet('hiranuma.device.'+role);
+    const incoming = registered || /^D\./.test(url.searchParams.get(role)||'') ? null : url.searchParams.get(role);
+    let token = cardOnly ? cardKey : incoming === null ? registered || storageGet(key) : incoming;
     if (!cardOnly && incoming !== null) {
       storageSet(key, token);
       // 招待URLを再起動後もそのまま使えるよう、全ロールのトークンをURLに残す。
     }
-    let endpoint = cardOnly ? defaultEndpoint : storageGet(endpointKey) || defaultEndpoint;
+    let endpoint = cardOnly || registered ? defaultEndpoint : storageGet(endpointKey) || defaultEndpoint;
     const inviteLabel = role === 'a' ? '管理者' : role === 't' ? '先生' : '保護者';
     let revision = null, pending = null, answerVersions;
     return {
       acceptRevision(value) { revision = value; pending = null; },
       get endpoint() { return endpoint; },
       get hasToken() { return Boolean(token); },
-      configure(value) { if (!validEndpoint(value)) throw new Error('GAS Web App の /exec URL を指定してください。'); endpoint = value; storageSet(endpointKey, endpoint); },
-      forget() { token = ''; storageSet(key, ''); },
+      configure(value) { if (registered || !validEndpoint(value)) throw new Error('GAS Web App の /exec URL を指定してください。'); endpoint = value; storageSet(endpointKey, endpoint); },
+      forget() {
+        if (registered && storageGet('hiranuma.device.'+role)===token) storageSet('hiranuma.device.'+role,'');
+        token = ''; storageSet(key, '');
+      },
       async request(action, payload = {}) {
         if (cardOnly && (action !== 'parent_card' || endpoint !== defaultEndpoint)) throw new Error('本番の参照専用です。');
         if (!token) throw new Error(`${inviteLabel}用の招待URLから開いてください。`);
@@ -72,5 +76,21 @@ window.BandAPI = (() => {
     if (!key || !sessionId) throw new Error('家庭別リンクをもう一度開いてください。');
     return create('k', key).request('parent_card', {sessionId});
   }
-  return { create: role => create(role), familyCard, isProduction: api => api.endpoint === defaultEndpoint };
+  const roles=['k','t','a'];
+  function device(role) { return roles.includes(role) ? storageGet('hiranuma.device.'+role) : ''; }
+  async function access(action, input={}, role='') {
+    if(!action.startsWith('access_')) throw Error('操作が無効です。');
+    const body={...input,action};
+    if(role)body[role]=device(role);
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);
+    try {
+      const response=await fetch(defaultEndpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},
+        body:JSON.stringify(body),credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+      if(!response.ok)throw Error('接続できませんでした。');
+      const result=await response.json();
+      if(!result.ok){const e=Error(result.message||'登録を確認できません。');e.code=result.error;throw e;}
+      return result.data;
+    } finally {clearTimeout(timer);}
+  }
+  return { device, access, create: role => create(role), familyCard, isProduction: api => api.endpoint === defaultEndpoint };
 })();

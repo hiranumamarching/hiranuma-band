@@ -37,7 +37,7 @@ function createHarness() {
     Object.entries(definitions).forEach(([name, rows]) => { const sheet = new Sheet(name); sheet.rows = structuredClone(rows); referenceSheets.set(name, sheet); });
     externalSpreadsheets.set(id, { getSheetByName: name => referenceSheets.get(name) });
   }
-  const propertyStore = { getProperty: key => properties.get(key), setProperty: (key, value) => properties.set(key, value) };
+  const propertyStore = { deleteProperty: key => properties.delete(key), getProperties: () => Object.fromEntries(properties), getProperty: key => properties.get(key), setProperty: (key, value) => properties.set(key, value) };
   const context = vm.createContext({ Date, console, PropertiesService: { getScriptProperties: () => propertyStore }, SpreadsheetApp: { flush() {}, create: () => spreadsheet, openById: id => { if (id === 'DUMMY_DATABASE') return spreadsheet; if (externalSpreadsheets.has(id)) return externalSpreadsheets.get(id); throw new Error('unknown database'); } }, Logger: { log() {} }, Session: { getScriptTimeZone: () => 'Asia/Tokyo' }, Utilities: {
     DigestAlgorithm: { SHA_256: 'sha256' },
     computeDigest: (algorithm, input) => Array.from(new Int8Array(createHash(algorithm).update(input, 'utf8').digest())),

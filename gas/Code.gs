@@ -2,7 +2,7 @@
  * 平沼マーチングバンド 運営支援アプリ API。
  * setup.gs と同じ GAS プロジェクトに貼り付け、ウェブアプリとしてデプロイする。
  *
- * GET : action と k（家庭）/t（先生）/a（管理者）トークンを渡す。
+ * GET : 旧方式専用。端末登録開始後はPOSTのみ。
  * POST: JSON { action, k|t|a, ...payload } を渡す。
  * 書き込みは append-only。最新行の決定は同一キーの最後の行を採用する。
  */
@@ -18,6 +18,7 @@ const API_ERROR = {
 
 function doGet(e) {
   try {
+    if(accessLive_())throw apiError_('forbidden','POSTを使用してください。');
     return jsonResponse_(handleRead_(e && e.parameter ? e.parameter : {}));
   } catch (error) {
     return jsonResponse_({ ok: false, error: apiErrorCode_(error), message: error.message });
@@ -27,6 +28,7 @@ function doGet(e) {
 function doPost(e) {
   try {
     const request = parsePostRequest_(e);
+    if(String(request.action).indexOf('access_')===0)return jsonResponse_(accessPost_(request));
     return jsonResponse_(['admin_export_backup', 'admin_bootstrap', 'teacher_bootstrap', 'parent_bootstrap', 'parent_card'].indexOf(request.action) >= 0 ? handleRead_(request) : handleWrite_(request));
   } catch (error) {
     return jsonResponse_({ ok: false, error: apiErrorCode_(error), message: error.message });
@@ -213,6 +215,7 @@ function teacherBootstrap_(auth) {
 }
 
 function adminBootstrap_() {
+  const deviceAccess=accessLive_();
   const householdRows = latestRows_(readTable_('m_households'), function(row) { return row['家庭ID']; });
   const teacherRows = latestRows_(readTable_('m_teachers'), function(row) { return row['先生ID']; });
   const masters = {
@@ -238,9 +241,10 @@ function adminBootstrap_() {
     layouts: layoutRows_(),
     events: latestRows_(readTable_('events'), function(row) { return row['予定ID']; }),
     timelineItems: latestRows_(readTable_('timeline_items'), function(row) { return row['項目ID']; }).filter(function(row) { return asBoolean_(row['有効']); }),
+    deviceAccess:deviceAccess,
     invites: {
-      households: householdRows.filter(function(row) { return asBoolean_(row['在籍']) && row['招待トークン']; }).map(function(row) { return { id: row['家庭ID'], name: row['家庭名'], token: row['招待トークン'] }; }),
-      teachers: teacherRows.filter(function(row) { return asBoolean_(row['在籍']) && row['招待トークン']; }).map(function(row) { return { id: row['先生ID'], name: row['氏名'], token: row['招待トークン'] }; })
+      households: householdRows.filter(function(row) { return asBoolean_(row['在籍']) && row['招待トークン']; }).map(function(row) { return { id: row['家庭ID'], name: row['家庭名'], token: deviceAccess ? undefined : row['招待トークン'] }; }),
+      teachers: teacherRows.filter(function(row) { return asBoolean_(row['在籍']) && row['招待トークン']; }).map(function(row) { return { id: row['先生ID'], name: row['氏名'], token: deviceAccess ? undefined : row['招待トークン'] }; })
     },
     references: referenceSources_(true)
   };
@@ -699,6 +703,7 @@ function publicDutyAssignments_(sessions) {
 }
 
 function authorize_(request) {
+  if(accessLive_())return accessAuth_(request);
   const adminToken = PropertiesService.getScriptProperties().getProperty('ADMIN_TOKEN');
   if (request.a && adminToken && String(request.a) === adminToken) return { role: 'admin' };
   if (request.k) {
@@ -1379,3 +1384,117 @@ function teacherPublishedStage_(){const allowed=indexBy_(publishedSessions_(),'�
 function exportSharedBackup_(){const tables={};Object.keys(BAND_DB_SCHEMA).forEach(function(name){const sheet=getDatabase_().getSheetByName(name);if(sheet)tables[name]=sheet.getDataRange().getValues();});return {format:'hiranuma-shared-backup',version:1,createdAt:new Date().toISOString(),tables:tables};}
 // Operator-only local candidate. Restore only to an empty target; never replaces rows.
 function restoreSharedBackupToEmpty_(backup){if(!backup||backup.format!=='hiranuma-shared-backup'||backup.version!==1||!backup.tables)throw Error('バックアップ形式が不正です');const names=Object.keys(backup.tables);if(names.length!==Object.keys(BAND_DB_SCHEMA).length||names.some(function(n){return !BAND_DB_SCHEMA[n];}))throw Error('表の構成が一致しません');names.forEach(function(n){const rows=backup.tables[n],sheet=getDatabase_().getSheetByName(n);if(!sheet||sheet.getLastRow()>1)throw Error('空の復元先だけに復元できます');if(!Array.isArray(rows)||!Array.isArray(rows[0])||rows[0].length<BAND_DB_SCHEMA[n].length||new Set(rows[0]).size!==rows[0].length||BAND_DB_SCHEMA[n].some(function(k){return rows[0].indexOf(k)<0;})||rows.some(function(r){return !Array.isArray(r)||r.length>rows[0].length||r.some(function(v){return v!==null&&typeof v==='object';});}))throw Error('列または行の形式が不正です');});names.forEach(function(n){if(JSON.stringify(getDatabase_().getSheetByName(n).getDataRange().getValues()[0])!==JSON.stringify(backup.tables[n][0]))throw Error('復元先の列を先に整合してください');});names.forEach(function(n){const rows=backup.tables[n];if(rows.length>1)getDatabase_().getSheetByName(n).getRange(2,1,rows.length-1,rows[0].length).setValues(rows.slice(1).map(function(r){return rows[0].map(function(_,i){return r[i]===undefined?'':r[i];});}));});return {restored:true};}
+
+// Invitations and devices are independent of roster data and exported backups.
+// Only the script owner runs this function in the editor. No credentials in logs.
+function prepareBandOwner() {
+  withWriteLock_(function() {
+    const props = PropertiesService.getScriptProperties();
+    const code = 'owner.' + accessRandom_();
+    props.setProperty('BAND_OWNER_SETUP', JSON.stringify({
+      expires: Date.now()+30*60000, url:'https://hiranumamarching.github.io/hiranuma-band/app/#join='+code
+    }));
+  });
+}
+function accessRandom_() {
+  return (Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'').toLowerCase();
+}
+function accessLive_() {
+  return !!PropertiesService.getScriptProperties().getProperty('BAND_DEVICE_owner');
+}
+function accessSubject_(role,id) {
+  if (role==='a') return {role:'admin'};
+  const family=role==='k';
+  const key=family?'家庭ID':'先生ID';
+  const row=latestRows_(readTable_(family?'m_households':'m_teachers'),function(r){return r[key];})
+    .find(function(r){return r[key]===id && asBoolean_(r['在籍']);});
+  if (!row || (!family && role!=='t')) throw apiError_('unauthorized','登録先が無効です。');
+  return family?{role:'parent',household:row}:{role:'teacher',teacher:row};
+}
+function accessKey_(id) {
+  if (typeof id!=='string'||!/^(owner|[a-f0-9]{32})$/.test(id)) throw apiError_('unauthorized','登録情報が無効です。');
+  return 'BAND_DEVICE_'+id;
+}
+function accessAuth_(request) {
+  const roles=['a','k','t'].filter(function(k){return !!request[k];});
+  const role=roles[0], token=request[role];
+  const invalid=apiError_('unauthorized','初回登録または再発行が必要です。');
+  if (roles.length!==1||typeof token!=='string'||!/^D\.(owner|[a-f0-9]{32})\.[a-f0-9]{64}$/.test(token)) throw invalid;
+  const id=token.split('.')[1];
+  const entry=JSON.parse(PropertiesService.getScriptProperties().getProperty(accessKey_(id))||'null');
+  if(!entry||entry.state!=='device'||entry.role!==role||entry.digest!==digestJson_(token))throw invalid;
+  const auth=accessSubject_(role,entry.subject);
+  auth.device=id;
+  return auth;
+}
+function accessPost_(request) {
+  return withWriteLock_(function(){
+    const props=PropertiesService.getScriptProperties(), now=Date.now();
+    function ok(data){return {ok:true,data:data};}
+    function reject(){throw apiError_('unauthorized','使用済み、期限切れ、または無効な招待です。再発行を依頼してください。');}
+    const action=request.action;
+    if(action==='access_inspect'||action==='access_claim'){
+      const code=request.code;
+      if(typeof code!=='string'||!/^(owner|[a-f0-9]{32})\.[a-f0-9]{64}$/.test(code))reject();
+      const id=code.split('.')[0], key=accessKey_(id);
+      const existing=JSON.parse(props.getProperty(key)||'null');
+      let invite=existing;
+      if(id==='owner'){
+        const setup=JSON.parse(props.getProperty('BAND_OWNER_SETUP')||'null');
+        if(!setup||setup.url.split('#join=')[1]!==code||existing&&existing.used===digestJson_(code))reject();
+        invite={role:'a',subject:'owner',label:'管理責任者',expires:setup.expires};
+      }else if(!accessLive_()||!invite||invite.state!=='invite'||invite.digest!==digestJson_(code))reject();
+      if(!(invite.expires>now))reject();
+      accessSubject_(invite.role,invite.subject);
+      if(action==='access_inspect')return ok({role:invite.role,owner:id==='owner',expires:invite.expires});
+      if(typeof request.device!=='string'||!/^D\.(owner|[a-f0-9]{32})\.[a-f0-9]{64}$/.test(request.device)||
+        request.device.split('.')[1]!==id||request.device==='D.'+code)reject();
+      // The same property changes state under the same lock as reads and writes.
+      props.setProperty(key,JSON.stringify({role:invite.role,subject:invite.subject,label:invite.label,
+        state:'device',created:now,digest:digestJson_(request.device),used:digestJson_(code)}));
+      if(id==='owner')props.deleteProperty('BAND_OWNER_SETUP');
+      return ok({role:invite.role});
+    }
+    if(!accessLive_())throw apiError_('not_configured','管理責任者の初回登録が必要です。');
+    const auth=accessAuth_(request);
+    if(action==='access_status')return ok({role:auth.role,device:auth.device});
+    requireRole_(auth,'admin');
+    if(action==='access_card'){
+      const family=accessSubject_('k',request.subject);
+      if(!request.sessionId)reject();
+      const card=parentCard_(family,request.sessionId);
+      card._revision=databaseRevision_();
+      return ok(card);
+    }
+    if(action==='access_issue'){
+      const role=request.role, id=Utilities.getUuid().replace(/-/g,'').toLowerCase();
+      if(['k','t','a'].indexOf(role)<0 || (role==='a'&&auth.device!=='owner'))throw apiError_('forbidden','発行権限がありません。');
+      const label=String(request.label||'').trim().slice(0,60);
+      if(!label)throw apiError_('invalid_request','宛先を入力してください。');
+      const subject=role==='a'?id:request.subject;
+      const who=accessSubject_(role,subject);
+      if(role!=='a'&&label!==(role==='k'?who.household['家庭名']:who.teacher['氏名']))throw apiError_('conflict','名簿を再読込してください。');
+      const code=id+'.'+accessRandom_(), expires=now+86400000;
+      props.setProperty(accessKey_(id),JSON.stringify({role:role,subject:subject,state:'invite',label:label,created:now,expires:expires,digest:digestJson_(code)}));
+      return ok({code:code,expires:expires});
+    }
+    if(action==='access_list'){
+      const all=props.getProperties(), entries=[];
+      Object.keys(all).filter(function(k){return k.indexOf('BAND_DEVICE_')===0;}).forEach(function(k){
+        const r=JSON.parse(all[k]),id=k.slice('BAND_DEVICE_'.length);
+        if(r.state==='invite'&&r.expires<=now){props.deleteProperty(k);return;}
+        entries.push({id:id,role:r.role,label:r.label,state:r.state,created:r.created,expires:r.expires,
+          removable:id!=='owner'&&(r.role!=='a'||auth.device==='owner')});
+      });
+      return ok({owner:auth.device==='owner',entries:entries});
+    }
+    if(action==='access_revoke'){
+      const key=accessKey_(request.id), entry=JSON.parse(props.getProperty(key)||'null');
+      if(!entry||request.id==='owner'||(entry.role==='a'&&auth.device!=='owner')||entry.state!==request.state)
+        throw apiError_('forbidden','登録状態を再確認してください。');
+      props.deleteProperty(key);
+      return ok({removed:true});
+    }
+    throw apiError_('invalid_request','未対応の操作です。');
+  });
+}

@@ -4,11 +4,11 @@
   const el=(tag,text,cls='')=>{const n=document.createElement(tag);n.className=cls;if(text!=null)n.textContent=text;return n;};
   const btn=(text,fn)=>{const b=el('button',text);b.onclick=fn;return b;};
   const args=new URLSearchParams(location.hash.slice(1));
-  const sid=args.get('s'), k=args.get('k');
+  const sid=args.get('s'), k=BandAPI.device('k')||(!/^D\./.test(args.get('k')||'')&&args.get('k'));
   window.addEventListener('hashchange',()=>location.reload());
   let data;
   try{data=await BandAPI.familyCard(k,sid);}
-  catch{status.textContent='本番を開けません。受け取った家庭別リンクを開き直してください。';return;}
+  catch{status.textContent='本番を開けません。共通入口で保護者の登録を確認してください。';return;}
   const session=data.sessions.find(x=>x.予定ID===sid), event=data.events.find(x=>x.予定ID===sid);
   if(!session||!event||!data.members.length){status.textContent='この本番は未公開、またはご家庭の登録を確認できません。';return;}
   status.hidden=true;

@@ -20,7 +20,7 @@ const ShowImport = (() => {
       const matches=db.invites.households.filter(h=>h.id===id);
       const h=matches[0];
       check(id && db.masters.households.some(x=>x.家庭ID===id && active(x)) && matches.length===1 && h.name &&
-        h.token && db.invites.households.filter(x=>x.token===h.token).length===1,'在籍家庭と招待URLを確認してください。');
+        (db.deviceAccess || (h.token && db.invites.households.filter(x=>x.token===h.token).length===1)),'在籍家庭と招待URLを確認してください。');
       return {...h, people:members.filter(m=>m.家庭ID===id)};
     });
     const place=name=>db.masters.places.filter(r=>r.名称===name && ![false,'false','0',0].includes(r.有効));
@@ -124,7 +124,10 @@ const ShowImport = (() => {
     const buttons=[];
     for(const h of plan.families) {
       status('家庭ごとの表示を確認中　'+(buttons.length+1)+' / '+plan.families.length);
-      ShowImport.verify(plan,h,await BandAPI.familyCard(h.token,plan.id));
+      ShowImport.verify(plan,h,db.deviceAccess
+        ? await BandAPI.access('access_card',{subject:h.id,sessionId:plan.id},'a')
+        : await BandAPI.familyCard(h.token,plan.id));
+      if(db.deviceAccess){buttons.push(h.id);continue;}
       const url=new URL('show.html',location.href);
       url.hash=new URLSearchParams({s:plan.id,k:h.token}).toString();
       const row=el('section','');row.className='sheet';
@@ -134,6 +137,11 @@ const ShowImport = (() => {
         catch{const field=el('textarea','');field.readOnly=true;field.value=url.href;row.append(field);field.select();}};
       row.append(el('h2',h.name),el('p',who),copy);
       buttons.push(row);
+    }
+    if(db.deviceAccess){
+      status(p.title+'　'+buttons.length+'家庭を確認しました。登録済みの保護者には共通入口を案内してください。');
+      const field=el('input','');field.readOnly=true;field.value=new URL('./',location.href).href;
+      box.replaceChildren(field);return;
     }
     status(p.title+'　'+buttons.length+'家庭の表示を照合しました。各家庭へ個別に送ってください。リンクには家庭の招待権限が含まれます。転送・グループ共有は避けてください。');
     box.replaceChildren(...buttons);

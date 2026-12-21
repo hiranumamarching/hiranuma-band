@@ -1,0 +1,8 @@
+main{max-width:520px;margin:clamp(12px,6vh,64px) auto}
+.sheet{padding:clamp(16px,5vw,32px);box-shadow:0 6px 20px #17257308}
+#actions{display:grid;gap:12px;margin-top:20px}
+#actions button,#actions a{display:block;text-align:center;text-decoration:none;border-radius:12px;padding:13px;font-weight:700;border:1px solid #c9d1ed;color:var(--blue)}
+#actions .go{background:var(--blue);color:white}
+#actions button:disabled{opacity:.65}
+#status{white-space:pre-line}
+#actions .quiet{color:#545f76;font-weight:400;font-size:.9rem}

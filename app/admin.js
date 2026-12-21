@@ -1209,6 +1209,7 @@
     const input = document.createElement('textarea'); input.value = value; document.body.append(input); input.select(); document.execCommand('copy'); input.remove(); return Promise.resolve();
   }
   function renderInviteUrls(panel) {
+    if(data.deviceAccess)return BandInvitations(panel,data);
     const card = el('section', undefined, 'card'); card.append(el('h2', '招待URL一覧'), el('p', 'このURLを知っている人は該当画面を開けます。運営メンバー・先生・各家庭だけに送ってください。', 'warning'));
     const appendList = (title, rows, page, parameter) => {
       card.append(el('h3', title));
