@@ -219,7 +219,12 @@
     try { await task(); if (success !== undefined) message(success); }
     catch (error) {
       if (error.code === 'unauthorized' || error.code === 'forbidden') { data = undefined; $('panel').replaceChildren(); $('workspace').hidden = true; api.forget(); }
-      if (data) data.shared = null; // 書き込み応答が不明な場合、古い公開スナップショットを表示しない。
+      if (data) {
+        data.shared = null; // Do not reuse a stale count after an uncertain save.
+        $('reminder')?.replaceWith(missingStatus());
+        const badge = document.querySelector('.winter-bottom .missing-badge');
+        if (badge) { badge.hidden = true; badge.parentElement.removeAttribute('aria-label'); }
+      }
       if (!data && api.hasToken) { $('connection').hidden = false; $('api-url').value = api.endpoint; }
       if (data && tab === 'publish') render();
       $('message').scrollIntoView({block:'nearest'});
@@ -290,7 +295,11 @@
     updateSaveState();
   }
   function openLineTab(next) { tab=next; render(); window.scrollTo(0,0); }
+  function missingStatus() {
+    return el('p', '未回答数を確認できません。保存状態を確認してから再読み込みしてください。', 'warning');
+  }
   function renderNotify() {
+    if (!data.shared) { $('panel').append(missingStatus()); return; }
     LinePreview.render($('panel'), {
       openGroups:()=>openLineTab('groups'),
       monthId, deadline:currentMonth()?.['保護者入力締切']||'',
@@ -650,6 +659,7 @@
   }
   function missingFamilies() {
     const families=new Map();
+    if (!data?.shared) return families;
     const days=new Map(data.shared.sessions.map(s=>[s['予定ID'],s]));
     for (const saved of savedSessions.values()) {
       const s=days.get(saved['予定ID'])||saved;
@@ -704,7 +714,7 @@
       const label=!open.length?'休み':needs?'未回答あり':s['日付']<todayKey?'終了':'回答済';
       panel.append(MonthView.fold(s,agendaRow(info,todayKey),label,needs,s['確定状態']!=='公開'?'下書き':''));
     }
-    panel.append(MonthView.reminder(missingFamilies(),monthId,currentMonth()?.['保護者入力締切']));
+    panel.append(data.shared ? MonthView.reminder(missingFamilies(),monthId,currentMonth()?.['保護者入力締切']) : missingStatus());
   }
   function agendaRow({s,open,issues,stats}, todayKey) {
     const id = s['予定ID'], type = s['種別'], event = type === '本番';
