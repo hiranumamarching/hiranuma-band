@@ -44,8 +44,8 @@
     return row ? { morning: answer(row['午前']), afternoon: answer(row['午後']), '連絡事項': row['連絡事項'] || '' } : {};
   }
   function attendanceValue(memberId, sessionId) { return state.attendance.get(attendanceKey(memberId, sessionId)) || existingAttendance(memberId, sessionId); }
-  function offerValue(guardianId, sessionId) {
-    const draft = state.offers.get(offerKey(guardianId, sessionId)); if (draft) return draft;
+  function offerValue(guardianId, sessionId, includeDraft = true) {
+    const draft = includeDraft && state.offers.get(offerKey(guardianId, sessionId)); if (draft) return draft;
     const row = (state.data.dutyOffers || []).find(item => item['保護者ID'] === guardianId && item['予定ID'] === sessionId);
     return row ? { available: answer(row['可否']), morning: answer(row['午前可否']), afternoon: answer(row['午後可否']), 'メモ': row['メモ'] || '' } : {};
   }
@@ -65,16 +65,19 @@
     const today=now.slice(0,10);
     return s.日付<today || (s.日付===today && /^\d{2}:\d{2}$/.test(s.解散) && now.slice(11,16)>=s.解散);
   }
+  function missingDuty(s, includeDraft = true) {
+    const offers = guardians().map(g => offerValue(g['保護者ID'], s['予定ID'], includeDraft));
+    if (!offers.length) return [];
+    return dutySlots(s).filter(([key]) => !offers.some(o => typeof o[key] === 'boolean')).map(([,label]) => label);
+  }
   window.WinterSample.badgeCount=()=>inputSessions().filter(s=>{
     if (isAllDayRest(s)||hasEnded(s)) return false;
-    const offer=state.data.dutyOffers.find(o=>o['予定ID']===s['予定ID']&&o['保護者ID']===state.guardianId);
-    return dutySlots(s).some(([,label])=>answer(offer?.[label+'可否'])===undefined) ||
+    return missingDuty(s, false).length > 0 ||
       members().some(m=>childSlots(s).some(([key])=>existingAttendance(m['子どもID'],s['予定ID'])[key]===undefined));
   }).length;
   function progress(s) {
     const answered = members().filter(m => completeAttendance(m['子どもID'],s)).length;
-    const offer = offerValue(state.guardianId,s['予定ID']);
-    const missing = dutySlots(s).filter(([key]) => typeof offer[key] !== 'boolean').map(([,label]) => label);
+    const missing = missingDuty(s);
     return {answered, missing, complete:answered === members().length && !missing.length};
   }
   function monthPicker() {
@@ -330,7 +333,7 @@
     },undefined,'text-link');
     const tools = el('div',undefined,'answer-tools');
     tools.append(el('span','○ 出席・当番可　× 欠席・不可'), bulk);
-    if (window.WinterSample && !window.WinterSample.ownFamily && required.length) panel.append(el('p','お子さんごとに出欠を、保護者は家庭で当番ができる時間を回答してください。','muted'));
+    if (guardians().length > 1 && required.length) panel.append(el('p','お子さんの出欠は家庭で共有します。当番は時間帯ごとに1人が○か×を選べば回答済みです。','muted'));
     if (required.length) panel.append(tools);
     if (window.WinterSample && !upcoming.length) {
       panel.append(el('p','過去の回答は下の「過去の予定」で確認できます。','muted'));
@@ -428,19 +431,19 @@
     notes.addEventListener('toggle',()=>{if(notes.isConnected) notes.open?state.openSessions.add(sid):state.openSessions.delete(sid);});
     const noteSummary = el('summary','連絡事項・当番メモ');
     notes.append(noteSummary);
-    function row(member) {
-      const mid = member?.['子どもID'];
-      const name = member?member['氏名']:window.WinterSample && event?'当番の可否':'保護者当番';
-      const read = ()=>member?attendanceValue(mid,sid):offerValue(state.guardianId,sid);
-      const write = patch=>member?markAttendance(mid,sid,patch):markOffer(state.guardianId,sid,patch);
+    function guardianName(g, i) {
+      const name = g['表示名'];
+      if (!name) return '保護者' + (i+1);
+      return guardians().some(other => other !== g && other['表示名'] === name) ? name + '（' + (i+1) + '）' : name;
+    }
+    function row(member, guardian, index) {
+      const mid = member?.['子どもID'], gid = guardian?.['保護者ID'];
+      const name = member ? member['氏名'] : guardianName(guardian, index);
+      const read = ()=>member?attendanceValue(mid,sid):offerValue(gid,sid);
+      const write = patch=>member?markAttendance(mid,sid,patch):markOffer(gid,sid,patch);
       const tr = body.insertRow();
       const heading = el('th',name); heading.scope='row';
-      if (!member) { tr.className='family-duty'; heading.append(el('small','家庭で回答')); }
-      if (!member && event) {
-        const timing = el('tr');
-        timing.append(el('th',window.WinterSample?'保護者の当番':'当番可否'), el('th','午前'), el('th','午後'));
-        body.insertBefore(timing,tr);
-      }
+      if (!member) tr.className='family-duty';
       tr.append(heading);
       for (const [key,label] of member?childSlots(s):slots) {
         const td = tr.insertCell();
@@ -475,10 +478,19 @@
       });
       lab.append(input); notes.append(lab);
     }
-    members().forEach(row); row(null); card.append(table);
-    const offer = offerValue(state.guardianId,sid);
-    if (typeof offer.available==='boolean' && offer.morning===undefined && offer.afternoon===undefined)
-      card.append(el('small','以前の当番回答：'+(offer.available?'可能':'不可')+'（時間帯未指定）'));
+    members().forEach(m => row(m));
+    if (guardians().length) {
+      const timing = body.insertRow();
+      timing.className = 'duty-head';
+      timing.append(el('th','保護者の当番'), ...slots.map(([,label]) => el('th',label)));
+      guardians().forEach((g,i) => row(null,g,i));
+    }
+    card.append(table);
+    guardians().forEach((g,i) => {
+      const offer = offerValue(g['保護者ID'],sid);
+      if (typeof offer.available==='boolean' && offer.morning===undefined && offer.afternoon===undefined)
+        card.append(el('small',guardianName(g,i)+'の以前の当番回答：'+(offer.available?'可能':'不可')+'（時間帯未指定）'));
+    });
     if (copy) { copy.textContent=members()[0]['氏名']+'の出欠を兄弟の未回答に反映'; card.append(copy); }
     card.append(notes); refresh(); return card;
   }

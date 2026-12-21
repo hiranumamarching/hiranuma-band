@@ -649,15 +649,16 @@ function saveParentMonth_(auth, request) {
   });
   const offers = dutyRows.map(function(row) {
     const session = sessions[row.sessionId];
-    if (!session || !fallbackGuardianId || (row.guardianId && row.guardianId !== fallbackGuardianId)) throw apiError_(API_ERROR.FORBIDDEN, 'この家庭では送信できない当番可否です。');
+    const guardianId = row.guardianId === undefined ? fallbackGuardianId : row.guardianId;
+    if (!session || typeof guardianId !== 'string' || !guardianId || !Object.prototype.hasOwnProperty.call(guardianMap, guardianId)) throw apiError_(API_ERROR.FORBIDDEN, 'この家庭では送信できない当番可否です。');
     ensureDeadlineOpen_(months[session['月ID']], '保護者入力締切');
-    const prior=priorOffers[fallbackGuardianId+'|'+row.sessionId]||{};
+    const prior=priorOffers[guardianId+'|'+row.sessionId]||{};
     const touched=row.morning!==undefined||row.afternoon!==undefined;
     if(!touched && (typeof prior['午前可否']==='boolean'||typeof prior['午後可否']==='boolean') && row.available!==undefined && partialAnswer_(row,'available',prior['可否'])!==prior['可否'])throw apiError_(API_ERROR.INVALID_REQUEST,'午前・午後を指定できる画面で回答してください。');
     for(const key of ['morning','afternoon'])if(row[key]!==undefined&&row[key]!==null&&typeof row[key]!=='boolean')throw apiError_(API_ERROR.INVALID_REQUEST,'当番の午前・午後は可能/不可/未回答で指定してください。');
     const morning=partialAnswer_(row,'morning',prior['午前可否']);const afternoon=partialAnswer_(row,'afternoon',prior['午後可否']);
     const available=touched?(morning===true||afternoon===true?true:morning===false&&afternoon===false?false:''):partialAnswer_(row,'available',prior['可否']);
-    return { '保護者ID': fallbackGuardianId, '予定ID': row.sessionId, '可否': available, '午前可否':morning, '午後可否':afternoon, 'メモ': row.note === undefined ? (priorOffers[fallbackGuardianId + '|' + row.sessionId] || {})['メモ'] || '' : String(row.note || ''), '送信時刻': new Date() };
+    return { '保護者ID': guardianId, '予定ID': row.sessionId, '可否': available, '午前可否':morning, '午後可否':afternoon, 'メモ': row.note === undefined ? prior['メモ'] || '' : String(row.note || ''), '送信時刻': new Date() };
   });
     if (attendance.length) appendObjects_('attendance', attendance);
     if (offers.length) appendObjects_('duty_offers', offers);

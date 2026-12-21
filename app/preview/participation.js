@@ -1,5 +1,17 @@
 'use strict';
-// 出欠は子ども単位、当番回答は家庭単位、割当は保護者単位。
+// 「母」「父」など、別の家庭と混同しやすい表示名には家庭名を添える。
+function dutyGuardianName(g, masters) {
+  if (!g) return '退籍保護者';
+  const name = g['表示名'] || '保護者';
+  const same = masters.guardians.filter(other => other['表示名'] === g['表示名']);
+  if (same.length < 2 && !/^(父|母|パパ|ママ|保護者|お父さん|お母さん)$/.test(name)) return name;
+  const family = masters.households.find(h => h['家庭ID'] === g['家庭ID']);
+  const group = same.filter(other => other['家庭ID'] === g['家庭ID']);
+  const suffix = group.length > 1 ? '（' + (group.indexOf(g)+1) + '）' : '';
+  return (family?.['家庭名'] ? family['家庭名']+'・' : '') + name + suffix;
+}
+// 候補・割当は保護者別。時間帯ごとに家庭内で1人でも可否を入力すれば回答済み。
+
 function participationSummary(session, data, onMissing) {
   const yes = v => [true, 'true', 1, '1', '○'].includes(v);
   const no = v => [false, 'false', 0, '0', '×'].includes(v);
@@ -28,7 +40,7 @@ function participationSummary(session, data, onMissing) {
       (yes(value) ? present : no(value) ? absent : pending).push(child['氏名']);
     }
     const assigned = new Set(assignments.filter(d => event || String(d['区分']).startsWith('午後-') === (key === 'pm')).map(d => d['保護者ID']));
-    return {label, present, absent, pending, assigned:[...assigned].map(id => guardians.get(id)['表示名'])};
+    return {label, present, absent, pending, assigned:[...assigned].map(id => dutyGuardianName(guardians.get(id),data.masters))};
   });
   // 本番も保護者画面は午前・午後別の回答。終日可とは推定しない。
   const shifts = (event && slots.length ? ['午前','午後'] : periods.map(p => p.label)).map(label => {
@@ -40,7 +52,7 @@ function participationSummary(session, data, onMissing) {
     }
     if (onMissing) for (const id of pending) onMissing(id,families.get(id),label+'の当番');
     return {label, pending:[...pending].map(id => families.get(id) || '家庭名未設定'),
-      candidates:[...candidates].map(id => guardians.get(id)['表示名'])};
+      candidates:[...candidates].map(id => dutyGuardianName(guardians.get(id),data.masters))};
   });
   return {periods, shifts, shortage, self, dayCount};
 }

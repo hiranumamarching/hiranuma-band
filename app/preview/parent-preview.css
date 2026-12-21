@@ -36,10 +36,11 @@ article.family-day {padding:12px;margin:10px 0 16px;overflow-wrap:anywhere}
 .when,.family-notes label {font-size:.8rem;color:var(--muted)}
 table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:collapse;line-height:1.35}
 .responses th,.responses td {padding:5px 1px;text-align:center;white-space:normal;vertical-align:middle;border:0;border-block:1px solid var(--line);background:none}
-.responses th {font-size:.84rem}
+.responses th {font-size:.84rem;overflow-wrap:anywhere}
 .responses th:first-child {text-align:left;width:32%}
 .responses small {display:block;font-size:.72rem;font-weight:400;color:var(--muted)}
-.responses thead,.responses .family-duty {background:#f3f6fc;color:var(--navy)}
+.responses thead,.responses .duty-head {background:var(--kit-light,#e4f4e9);color:var(--navy)}
+.responses tbody .family-duty {background:white}
 .binary {display:flex;justify-content:center;gap:3px}
 .binary button {min-width:0;min-height:44px;width:min(46%,52px);padding:0;font-size:1.25rem;border-radius:12px;font-weight:700;color:#36405d;background:white;line-height:1}
 .binary button:first-child[aria-pressed=true] {background:#11694f;color:white;border-color:#11694f}
