@@ -9,16 +9,17 @@ window.BandAPI = (() => {
   function validEndpoint(value) {
     try { const url = new URL(value); return url.origin === 'https://script.google.com' && /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname) && !url.search && !url.hash; } catch { return false; }
   }
-  function create(role) {
+  function create(role, cardKey) {
+    const cardOnly = role === 'k' && cardKey !== undefined;
     const key = `hiranuma.app.token.${role}`;
     const url = new URL(location.href);
     const incoming = url.searchParams.get(role);
-    let token = incoming === null ? storageGet(key) : incoming;
-    if (incoming !== null) {
+    let token = cardOnly ? cardKey : incoming === null ? storageGet(key) : incoming;
+    if (!cardOnly && incoming !== null) {
       storageSet(key, token);
       // 招待URLを再起動後もそのまま使えるよう、全ロールのトークンをURLに残す。
     }
-    let endpoint = storageGet(endpointKey) || defaultEndpoint;
+    let endpoint = cardOnly ? defaultEndpoint : storageGet(endpointKey) || defaultEndpoint;
     const inviteLabel = role === 'a' ? '管理者' : role === 't' ? '先生' : '保護者';
     let revision = null, pending = null, answerVersions;
     return {
@@ -28,6 +29,7 @@ window.BandAPI = (() => {
       configure(value) { if (!validEndpoint(value)) throw new Error('GAS Web App の /exec URL を指定してください。'); endpoint = value; storageSet(endpointKey, endpoint); },
       forget() { token = ''; storageSet(key, ''); },
       async request(action, payload = {}) {
+        if (cardOnly && (action !== 'parent_card' || endpoint !== defaultEndpoint)) throw new Error('本番の参照専用です。');
         if (!token) throw new Error(`${inviteLabel}用の招待URLから開いてください。`);
         if (!validEndpoint(endpoint)) throw new Error('GAS Web App の接続先を設定してください。');
         const read = ['admin_export_backup','admin_bootstrap','teacher_bootstrap','parent_bootstrap','parent_card'].includes(action);
@@ -65,5 +67,10 @@ window.BandAPI = (() => {
       }
     };
   }
-  return { create };
+  // 招待を別の家庭の保存済みログインに混ぜない。接続先も運用版に固定。
+  function familyCard(key, sessionId) {
+    if (!key || !sessionId) throw new Error('家庭別リンクをもう一度開いてください。');
+    return create('k', key).request('parent_card', {sessionId});
+  }
+  return { create: role => create(role), familyCard, isProduction: api => api.endpoint === defaultEndpoint };
 })();
