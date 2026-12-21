@@ -352,3 +352,25 @@
 .event-review .review-state { min-height:34px; display:flex; align-items:center; justify-content:flex-end; gap:8px; font-size:.86rem; }
 @media print { .event-review { display:none !important; } }
 .revision-note { margin:4px 0 10px; padding:8px 10px; color:#754100; background:#fff5e3; border-radius:8px; font-size:.88rem; }
+
+/* The date belongs to the month selected in 予定・当番. */
+.session-date { display:grid; gap:5px; margin:8px 0; }
+.session-date > button { width:100%; border-radius:10px; text-align:left; font-size:1rem; padding:10px 12px; }
+.session-date > button::after { content:'⌄'; float:right; color:var(--navy); }
+.session-add-dialog .pills[aria-label="追加する予定の種別"],
+.edit-group .pills[aria-label="予定の種別"] {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px}
+.edit-group .pills[aria-label="予定の種別"] button { padding-inline:2px; }
+dialog.day-picker {
+  width:min(392px,calc(100vw - 16px)); max-width:100%; max-height:92dvh; overflow:auto;
+  padding:16px 10px 12px; color:var(--ink); background:white; border:0; border-radius:18px;
+  overscroll-behavior:contain; text-align:center;
+}
+.day-picker::backdrop { background:#101d17a6; }
+.day-picker h2 { margin:0 0 12px; font-size:1.2rem; }
+.day-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); align-items:center; gap:3px 1px; }
+.day-grid span { font-size:.88rem; color:var(--muted); font-weight:600; }
+.day-grid button { padding:0; min-width:0; min-height:44px; border:0; border-radius:10px; font-size:1rem; font-variant-numeric:tabular-nums; }
+.day-grid :nth-child(7n):not([aria-pressed=true]) { color:var(--navy); background:#e4f4e9; font-weight:700; }
+.day-grid :nth-child(7n+1):not([aria-pressed=true]) { color:#af2541; }
+.day-grid button[aria-current=date] { box-shadow:inset 0 0 0 2px #78b38b; }
+.day-picker > button { margin-top:12px; min-width:60%; }

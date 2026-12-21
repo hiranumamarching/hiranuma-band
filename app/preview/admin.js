@@ -398,7 +398,7 @@
     const session = { ...BandPracticePlan.defaults('all'), '予定ID': `S${crypto.randomUUID()}`, '月ID': monthId, '日付': draft.date, '種別': draft.type, '実施有無_am': '実施', staffing_am: '未定', '担当先生ID_am': '', '実施有無_pm': 'なし', staffing_pm: '', '担当先生ID_pm': '', '場所ID': draft.type === '通常練習' ? practicePlace?.['場所ID'] || '' : candidates[0]?.['場所ID'] || '', '集合場所ID': collectionPlace?.['場所ID'] || '', '確定状態': '下書き', '備考': '' };
     if (draft.type !== '本番') {
       BandPracticePlan.apply(session, draft.mode);
-      for (const slot of ['am', 'pm']) session[`staffing_${slot}`] = session[`実施有無_${slot}`] === 'なし' ? '' : draft.type === '自主練' ? '自主練' : '未定';
+      for (const slot of ['am', 'pm']) session[`staffing_${slot}`] = session[`実施有無_${slot}`] === 'なし' ? '' : '未定';
     } else timeFields.forEach(key => { session[key] = ''; });
     return session;
   }
@@ -475,6 +475,49 @@
     return candidates.find(place => place['名称'] === '平沼小音楽室') ||
       (candidates.length === 1 && candidates[0]['名称'] === '平沼小学校' ? candidates[0] : undefined);
   }
+  const sessionTypes = ['通常練習', '本番', 'その他'].map(type => [type, type]);
+  // A blank native date field may open on the phone's current month.
+  // Session dates must belong to the month being edited, even across New Year.
+  function sessionDate(label, value, change) {
+    const wrap = el('div', undefined, 'session-date');
+    const month = monthKey(value) || monthId;
+    const [year, number] = month.split('-').map(Number);
+    const title = year + '年' + number + '月';
+    const trigger = button('', open);
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    function display() {
+      trigger.textContent = value ? year + '/' + dayLabel(value) : title + 'の日付を選択';
+      trigger.setAttribute('aria-label', label + '　' + trigger.textContent);
+    }
+    function open() {
+      const dialog = el('dialog', undefined, 'day-picker');
+      dialog.setAttribute('aria-label', title + 'の日付を選択');
+      const grid = el('div', undefined, 'day-grid');
+      for (const day of '日月火水木金土') grid.append(el('span',day));
+      const first = new Date(year, number - 1, 1).getDay();
+      const last = new Date(year, number, 0).getDate();
+      const today = localDateKey();
+      for (let i=0; i<first; i++) grid.append(el('span'));
+      for (let day=1; day<=last; day++) {
+        const date = month + '-' + String(day).padStart(2,'0');
+        const option = button(String(day), () => {
+          dialog.close();
+          if (date === value) return;
+          value = date; display(); change(date);
+        }, date === value);
+        option.setAttribute('aria-label', dayLabel(date));
+        if (date === today) option.setAttribute('aria-current', 'date');
+        if (date === value) option.autofocus = true;
+        grid.append(option);
+      }
+      dialog.append(el('h2', title), grid, button('キャンセル', () => dialog.close()));
+      dialog.addEventListener('close', () => dialog.remove(), {once:true});
+      document.body.append(dialog); dialog.showModal();
+    }
+    display();
+    wrap.append(el('span',label), trigger);
+    return wrap;
+  }
   function openSessionAdd() {
     if (sessionAddDraft || document.querySelector('.session-add-dialog')) return;
     const draft = { date: '', type: '通常練習', mode: 'all' }; sessionAddDraft = draft;
@@ -482,15 +525,14 @@
     const practicePlace = defaultPracticePlace(candidates);
     const dialog = el('dialog', undefined, 'session-add-dialog'); dialog.setAttribute('aria-label', '日程を追加');
     dialog.append(el('h2', monthName() + 'に日程を追加'));
-    const dateField = field('日付（必須）', '', value => { draft.date = value; error.textContent = ''; }, 'date');
-    const dateInput = dateField.lastChild; dateInput.min = `${monthId}-01`;
-    dateInput.max = `${monthId}-${new Date(Number(monthId.slice(0, 4)), Number(monthId.slice(5)), 0).getDate()}`; dateInput.required = true;
+    const dateField = sessionDate('日付（必須）', '', value => { draft.date = value; error.textContent = ''; });
+    const dateInput = dateField.querySelector('button');
     dialog.append(dateField, el('h3', '予定の種別'));
     const modeSection = el('section', undefined, 'session-add-mode'), preview = el('p', undefined, 'muted');
     const updatePreview = () => { modeSection.hidden = draft.type === '本番'; const times = BandPracticePlan.defaults(draft.mode); preview.textContent = draft.type === '本番' ? '時刻は「本番」から後で入力できます。' : draft.mode === 'off' ? '休みとして追加します。再開時のために標準時刻を保持します。' : `集合 ${times['集合']}　解散 ${times['解散']}\n練習 ${times['開始']}〜${times['終了']}`;
       if (draft.type === '通常練習') preview.textContent += '\n' + (practicePlace ? '練習場所　' + practicePlace['名称'] : '追加後に練習場所を選んでください。');
     };
-    dialog.append(pills(['通常練習', '自主練', '本番', 'その他'].map(value => [value, value]), draft.type, value => { draft.type = value; updatePreview(); }, '追加する予定の種別'));
+    dialog.append(pills(sessionTypes, draft.type, value => { draft.type = value; updatePreview(); }, '追加する予定の種別'));
     modeSection.append(el('h3', '練習する時間帯'), pills([['am', '午前のみ'], ['pm', '午後のみ'], ['all', '1日'], ['off', '休み']], draft.mode, value => { draft.mode = value; updatePreview(); }, '追加する練習の時間帯')); preview.classList.add('time-preview'); dialog.append(modeSection, preview, el('p', '追加後に内容を確認し、下書きを保存してください。', 'muted')); updatePreview();
     const error = el('p', '', 'error'); error.setAttribute('role', 'alert'); dialog.append(error);
     let committed = false;
@@ -506,7 +548,7 @@
     }, undefined, 'primary');
     const cancel = button('キャンセル', () => dialog.close()); const actions = el('div', undefined, 'session-actions'); actions.append(cancel, add); dialog.append(actions);
     dialog.addEventListener('close', () => { if (sessionAddDraft === draft) sessionAddDraft = null; dialog.remove(); updateSaveState(); }, { once: true });
-    document.body.append(dialog); dialog.showModal(); cancel.focus();
+    document.body.append(dialog); dialog.showModal(); dateInput.focus({preventScroll:true}); dialog.scrollTop = 0;
   }
   function discardSessionDraft(sessionId) {
     const keys = { sessions: row => row['予定ID'], selfPractice: row => row['予定ID'], dutyAssignments: dutyKey, teacherAvailability: availabilityKey, events: eventKey, timelineItems: timelineKey, layouts: row => row.id };
@@ -876,13 +918,12 @@
       if (s['種別'] !== '本番' && BandPracticePlan.mode(s) === 'off') return '休み';
       return (s['開始'] || '未定') + '〜' + (s['終了'] || '未定');
     });
-    schedule.append(field('日付', s['日付'], v => set('日付', v), 'date'));
+    schedule.append(sessionDate('日付', s['日付'], v => set('日付', v)));
     if (s['種別'] === '本番') schedule.append(button('本番日の流れを編集', () => openEventSchedule(s), undefined, 'primary'), el('p', '集合・解散は「当日の流れ」と共通です。本番名や細かな予定はそこで編集できます。', 'muted'));
-    schedule.append(pills(['通常練習', '自主練', '本番', 'その他'].map(v => [v, v]), s['種別'], v => {
+    schedule.append(pills(sessionTypes, s['種別'] === '自主練' ? '通常練習' : s['種別'], v => {
       s['種別'] = v;
       if (v === '本番') { s.staffing_pm = ''; s['担当先生ID_pm'] = ''; }
       else if (!s.staffing_pm) s.staffing_pm = '未定';
-      if (v === '自主練') for (const slot of ['am', 'pm']) { s[`staffing_${slot}`] = s[`実施有無_${slot}`] === 'なし' ? '' : '自主練'; s[`担当先生ID_${slot}`] = ''; }
       set('種別', v); render();
     }, '予定の種別'));
     const sessionId = s['予定ID'];
@@ -940,8 +981,9 @@
       }
       block.append(el('h3', label + 'の指導体制'));
       if ((s[`実施有無_${slot}`] || '実施') === 'なし') { block.append(el('p', 'この枠は練習を実施しません。先生・保護者の入力対象外です。', 'muted')); staff.append(block); continue; }
-      if (s['種別'] === '自主練') { block.append(el('p', '自主練（先生の担当は設定しません）', 'muted')); staff.append(block); continue; }
       block.append(pills(['先生あり', '自主練', '未定'].map(v => [v, v]), s[`staffing_${slot}`] || '先生あり', v => {
+        // Keep old all-day self-practice records intact until staffing actually changes.
+        if (s['種別'] === '自主練' && v !== '自主練') s['種別'] = '通常練習';
         s[`staffing_${slot}`] = v; if (v !== '先生あり') s[`担当先生ID_${slot}`] = ''; mark('sessions', s['予定ID']); render();
       }, `${label}の指導体制`));
       if (s[`staffing_${slot}`] === '先生あり') block.append(teacherPicker(s, slot, label, () => card.replaceWith(sessionCard(s))));
@@ -1701,7 +1743,7 @@
       event['本番名'] = value; mark('events', eventKey(event)); refreshEventLabel();
     }));
     const essentials = el('div', undefined, 'grid');
-    essentials.append(field('日付', session['日付'], value => { session['日付'] = value; mark('sessions', sessionId); refreshEventLabel(); }, 'date'), field('会場', event['会場'], value => { event['会場'] = value; placeLabel.textContent = value || '会場未定'; mark('events', sessionId); }));
+    essentials.append(sessionDate('日付', session['日付'], value => { session['日付'] = value; mark('sessions', sessionId); refreshEventLabel(); }), field('会場', event['会場'], value => { event['会場'] = value; placeLabel.textContent = value || '会場未定'; mark('events', sessionId); }));
     timeFields.forEach(key => essentials.append(field(key + '（未定可）', session[key], value => { session[key] = value; mark('sessions', sessionId); }, 'time')));
     heading.append(essentials, el('p', '時刻の空欄は「未定」で保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => { session[key] = ''; }); mark('sessions', sessionId); render(); }), placePicker(session, () => render()), field('共有備考', session['備考'], value => { session['備考'] = value; mark('sessions', sessionId); }, 'textarea'));
 
