@@ -108,3 +108,49 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
 #workspace .schedule-detail .schedule-answer {display:block;min-height:44px;width:auto;margin:0 6px 2px auto;background:transparent;box-shadow:none;border:0;padding:8px 10px;font-size:14px;font-weight:600;color:#234880;text-decoration:underline;text-underline-offset:3px}
 #workspace .schedule-detail .music-day {margin-block:5px 9px;min-height:44px}
 #workspace .stage-list .stage-row,#workspace .stage-cues h3,#workspace .personal-timeline .slot h3,#workspace .family-notes~p {white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* 本番当日。集合・解散だけをひとまとめにし、予定は時刻を縦にそろえる。 */
+@media screen {
+  .winter-menu .day-schedule { scroll-margin-top:12px; font-variant-numeric:tabular-nums; }
+  .winter-menu .day-schedule-summary {
+    background:#e9f7f3; color:#125c53; border:1px solid #cde9df;
+    border-radius:14px; padding:14px 16px 12px; gap:10px 0;
+  }
+  .winter-menu .day-schedule-summary strong {
+    display:grid; gap:3px; text-align:center; font-size:1.45rem; line-height:1.25;
+  }
+  .winter-menu .day-schedule-summary strong + strong { border-left:1px solid #baded4; }
+  .winter-menu .day-schedule-summary strong span:first-child { font-size:.85rem; letter-spacing:.08em; }
+  .winter-menu .day-schedule-summary p {
+    color:#305c56; margin:0; text-align:center; border-top:1px solid #c6e6dd; padding-top:9px; overflow-wrap:anywhere;
+  }
+  .winter-menu .day-schedule .time-colon,
+  .winter-menu .day-schedule-item strong span {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  .winter-menu .day-schedule-group h4 { margin:20px 0 4px; font-size:1rem; }
+  .winter-menu .day-schedule-list { gap:0; }
+  .winter-menu .day-schedule-item {
+    --clock:3.45rem;
+    position:relative; grid-template-columns:var(--clock) minmax(0,1fr);
+    gap:3px 1.65rem; background:white; border:0; border-radius:0;
+    padding:12px 0; line-height:1.5;
+  }
+  .winter-menu .day-schedule-item strong {
+    grid-row:1/3; font-size:1rem; text-align:right; color:#12695f;
+  }
+  .winter-menu .day-schedule-item::before, .winter-menu .day-schedule-item::after {
+    content:""; position:absolute; left:calc(var(--clock) + .825rem); transform:translateX(-50%);
+  }
+  .winter-menu .day-schedule-item::before { width:2px; top:0; bottom:0; background:#d1e6e2; }
+  .winter-menu .day-schedule-item:first-child::before { top:calc(12px + .75rem); }
+  .winter-menu .day-schedule-item:last-child::before { bottom:auto; height:calc(12px + .75rem); }
+  .winter-menu .day-schedule-item:only-child::before { display:none; }
+  .winter-menu .day-schedule-item::after {
+    top:calc(12px + .75rem - 4px); width:8px; height:8px; border-radius:50%;
+    background:#27877b; box-shadow:0 0 0 3px white;
+  }
+  .winter-menu .day-schedule-item p { margin:0; }
+  .winter-menu .day-schedule-item p:first-of-type { text-wrap:balance; font-size:1rem; font-weight:600; color:#202d3d; }
+  .winter-menu .day-schedule-item p:last-child { font-size:.84rem; color:#606d7c; }
+}

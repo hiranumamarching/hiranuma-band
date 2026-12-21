@@ -65,7 +65,12 @@ window.BandShared = (() => {
     const section = el('section', undefined, 'day-schedule');
     section.append(el('h3', '当日の流れ'));
     const summary = el('div', undefined, 'day-schedule-summary');
-    summary.append(el('strong', `集合：${shown(session['集合'])}`), el('strong', `解散：${shown(session['解散'])}`), el('p', `集合場所：${placeName(session['場所ID'])}`));
+    const stamp = (label, value) => {
+      const time = el('strong');
+      time.append(el('span', label), el('span', '：', 'time-colon'), shown(value));
+      return time;
+    };
+    summary.append(stamp('集合',session['集合']), stamp('解散',session['解散']), el('p', `集合場所：${placeName(session['場所ID'])}`));
     section.append(summary);
     // 管理者の生データと公開済みの最小データの両方を受け取れる。
     const latest = new Map();
@@ -78,7 +83,7 @@ window.BandShared = (() => {
       const list = el('ol', undefined, 'day-schedule-list');
       dayItems.forEach(item => {
         const row = el('li', undefined, 'day-schedule-item');
-        row.append(el('strong', `時刻：${shown(item['時刻'])}`), el('p', shown(item['内容'])), el('p', `場所：${shown(timelinePlace(item, places))}`));
+        row.append(stamp('時刻',item['時刻']), el('p', shown(item['内容'])), el('p', `場所：${shown(timelinePlace(item, places))}`));
         list.append(row);
       });
       group.append(list); section.append(group);

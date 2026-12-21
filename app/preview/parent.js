@@ -206,7 +206,7 @@
     const maps=fold(sections,'楽器・配置図','全'+stage.filter(t=>t.kind==='曲').length+'曲');
     maps.append(window.WinterSample.songBoard(stage,data.layouts,person));
     maps.open=window.WinterSample.view==='layout';
-    const flow=fold(sections,'当日の流れ','全体');
+    const flow=fold(sections,'当日の流れ',dateLabel(session['日付']));
     BandShared.renderDaySchedule(flow,session,data.daySchedule||[],data.places||[]);
     const progress=fold(sections,'演奏の流れ','曲順・MC');
     let index=0;
@@ -481,10 +481,24 @@
     if (copy) { copy.textContent=members()[0]['氏名']+'の出欠を兄弟の未回答に反映'; card.append(copy); }
     card.append(notes); refresh(); return card;
   }
+  let openFlow = window.WinterSample?.view === 'flow';
   async function fetchCards() {
     if (state.cardLoading) return;
     state.cardLoading = true;
-    try { state.cards = await api.request('parent_card'); if (state.tab === 'card') render(); }
+    try {
+      state.cards = await api.request('parent_card');
+      if (state.tab === 'card') {
+        render();
+        if (openFlow) {
+          const flow = $('panel').querySelector('.day-schedule');
+          const fold = flow?.closest('details');
+          if (fold) fold.open = true;
+          const target = fold || flow;
+          if (target) requestAnimationFrame(() => target.scrollIntoView({block:'start'}));
+        }
+      }
+      openFlow = false;
+    }
     catch (error) { if (state.tab === 'card') { const panel = $('panel'); panel.replaceChildren(el('p', error.message || '個人カードを読み込めませんでした。', 'error'), button('再試行', () => fetchCards())); } }
     finally { state.cardLoading = false; }
   }
@@ -717,7 +731,10 @@
     }
     const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${SantaLines.notice(state.cardSession,event[key])}`)); }); panel.append(info);
     const dayCard = el('section', undefined, 'card');
-    BandShared.renderDaySchedule(dayCard, sessions.find(session => session['予定ID'] === state.cardSession), data.daySchedule || [], data.places || []); panel.append(dayCard);
+    const selected = sessions.find(session => session['予定ID'] === state.cardSession);
+    const schedule = BandShared.renderDaySchedule(dayCard, selected, data.daySchedule || [], data.places || []);
+    if (schedule && window.WinterSample) schedule.querySelector('h3').prepend(dateLabel(selected['日付'])+'　');
+    panel.append(dayCard);
     const stageItems = (data.stageItems || []).filter(item=>item.sessionId===state.cardSession);
     BandShared.renderProgress(panel,stageItems,(data.layouts || []).filter(layout=>layout.sessionId===state.cardSession),state.cardPerson,'parent-'+state.cardSession);
     const assigned = (data.timelineItems || []).filter(item => item['予定ID'] === state.cardSession && String(item['担当'] || '').split(',').includes(state.cardPerson));
