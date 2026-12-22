@@ -373,6 +373,9 @@ dialog.day-picker {
 .day-grid :nth-child(7n):not([aria-pressed=true]) { color:var(--navy); background:#e4f4e9; font-weight:700; }
 .day-grid :nth-child(7n+1):not([aria-pressed=true]) { color:#af2541; }
 .day-grid button[aria-current=date] { box-shadow:inset 0 0 0 2px #78b38b; }
+/* Keep the focus ring inside the day cell, clear of the adjacent dates. */
+.day-grid button:focus-visible { outline:3px solid #976000; outline-offset:-5px; }
+.day-grid button[aria-pressed=true]:focus-visible { outline-color:#ffcf65; }
 .day-picker > button { margin-top:12px; min-width:60%; }
 
 /* 本番準備は全月の一覧。未保存時は月単位の保存操作を残す。 */
