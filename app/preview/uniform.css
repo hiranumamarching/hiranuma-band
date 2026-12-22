@@ -93,3 +93,20 @@
   .winter-home .attention strong{font-size:.89rem}
   .home-brand h1{font-size:1rem}
 }
+
+@media screen {
+  .admin-preview {
+    --kit-black: #164b3b;
+    --kit-gold: #eacc88;
+    --kit-green: #28663f;
+    --kit-light: #e2f2e9;
+  }
+  .admin-preview .preview-roles > :not([aria-current=page]):not(:active) { background: #285d4e; }
+  .admin-preview .winter-bottom { background: white; border-color: var(--line); }
+  .admin-preview .winter-bottom button,
+  .admin-preview .winter-bottom a.open-scores { background: white; color: #596860; }
+  .admin-preview .winter-bottom button[aria-current=page],
+  .admin-preview .winter-bottom button:active,
+  .admin-preview .winter-bottom a.open-scores:active { background: var(--kit-light); color: var(--kit-black); }
+  .admin-preview .winter-bottom .missing-badge:not([hidden]) { box-shadow: 0 0 0 2px white; }
+}
