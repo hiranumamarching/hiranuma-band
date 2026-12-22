@@ -2241,7 +2241,13 @@
         });
         actions.append(back);
         const editor = timelineEditor(current, () => {
-          if (current['有効'] === false || !rows().includes(current)) select(null);
+          if (current['有効'] === false) select(null);
+          else if (!rows().includes(current)) {
+            view = current.scope === 'ステージ進行' ? 'stage' : 'day';
+            eventViews.set(sessionId,view);
+            select(current);
+            status.textContent = (view==='stage'?'「曲・MC」':'「当日の流れ」')+'に移しました。';
+          }
           else draw();
         });
         const insert = el('div',undefined,'event-actions');
@@ -2314,10 +2320,36 @@
     },undefined,'danger'));
     const isDay = item.scope !== 'ステージ進行';
     const stage = BandShared.readStage(item);
-    const grid = el('div', undefined, 'grid'); if (!isDay) grid.append(field('時刻（任意）', item['時刻'], value => set('時刻', value), 'time')); grid.append(field('並び順', item['並び順'], value => set('並び順', value), 'number'));
-    const advanced=el('details');advanced.append(el('summary',isDay ? '日区分・並び順・種別' : '時刻・日区分・並び順・種別'));
-    advanced.append(grid, pills([['前日', '前日'], ['当日', '当日']], item['日区分'], value => set('日区分', value), '日区分'), pills([['当日進行', '当日進行'], ['ステージ進行', 'ステージ進行']], item.scope, value => set('scope', value, true), '進行の種類'), pills([['予定', '予定'], ['曲', '曲'], ['MC', 'MC'], ['転換', '転換'], ['その他', 'その他']], item['種別'], value => set('種別', value, true), '項目の種別'));
-    if (isDay) row.append(field('時刻（未定なら空欄）', item['時刻'], value => set('時刻', value), 'time'));
+    const when = el('div',undefined,'item-when');
+    const day = el('div');
+    day.append(el('strong','いつ'),pills([['前日','前日'],['当日','当日']],item['日区分'],v=>set('日区分',v),'いつ'));
+    const time = sessionTime('時刻（任意）',item['時刻'],v=>set('時刻',v),true);
+    time.querySelector('input').placeholder='例 930';
+    when.append(day,time);
+    row.append(when,el('p',isDay
+      ? '時刻順に並びます。空欄は未定として、その日の最後に表示します。'
+      : '曲順は「曲・MC」の一覧で「並べ替え」から変更できます。','muted item-order-note'));
+    const advanced=el('details',undefined,'item-settings');
+    advanced.append(el('summary',isDay?'種類・表示先を変更':'種類・表示先・場所を変更'));
+    const kind=el('label','項目の種類');
+    const kindSelect=el('select');
+    for (const [key,label] of [['予定','予定'],['曲','曲'],['MC','MC'],['転換','転換（舞台の準備・入れ替え）'],['その他','その他']]) {
+      kindSelect.add(new Option(label,key,false,key===item['種別']));
+    }
+    kindSelect.onchange=()=>{
+      if (!time.querySelector('input').reportValidity()) { kindSelect.value=item['種別']; return; }
+      set('種別',kindSelect.value,true);
+    };
+    kind.append(kindSelect);
+    const destination=isDay?'曲・MC':'当日の流れ';
+    const move=button('「'+destination+'」に移す',()=>{
+      if (!time.querySelector('input').reportValidity()) return;
+      set('scope',isDay?'ステージ進行':'当日進行',true);
+    });
+    advanced.append(kind,el('p',isDay
+      ? '表示先は「当日の流れ」です。曲順や台本に入れるときだけ移します。'
+      : '表示先は「曲・MC」です。集合や移動の予定は「当日の流れ」に移せます。','muted'),move);
+    if (isDay) advanced.append(el('p','同じ時刻の予定は、一覧の「並べ替え」で順番を変えられます。','muted'));
     row.append(field(item['種別']==='曲'?'曲名':item['種別']==='MC'?'MCの台本（全文）':'内容', SantaLines.mapText(item,item['内容']), value=>set('内容',SantaLines.mapText(item,value,true)),'textarea'));
     const editPlace = (value, refresh = false) => {
       stage.placeText = value;
@@ -2333,12 +2365,12 @@
       editPlace(data.masters.places.find(p => p['場所ID'] === value)?.['名称'] || '', true);
     }, '未定'));
     (isDay ? row : advanced).append(suggestions);
-    const people = el('details'); people.append(el('summary', '個人カード・持ち物・注意点'));
+    const people = el('details'); people.append(el('summary', '担当者・持ち物・注意点'));
     const choices = [...active('guardians').map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...sortedMembers().map(person => [person['子どもID'], `子ども：${SantaLines.name(item,person['氏名'],person['子どもID'])}`])];
     const selected = teacherIds(item['担当']); const buttons = el('div', undefined, 'pills'); buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', '進行項目の担当');
     buttons.append(guardianSelect('進行項目の担当を追加', choices.filter(([id]) => !selected.includes(id)), '', id => { if(id) set('担当', [...selected, id].join(','), true); }));
     selected.forEach(id => buttons.append(button(`${choices.find(([key])=>key===id)?.[1] || '旧担当'}を外す`, () => set('担当', selected.filter(key=>key!==id).join(','), true))));
-    people.append(buttons, el('p', '名簿から選んだ担当の個人カードに表示します。自由入力の名前は個人カードに自動で結び付きません。', 'muted'));
+    people.append(buttons, el('p', '名簿から選ぶと、保護者の本番案内に担当が表示されます。名前を手入力した場合は反映されません。', 'muted'));
     const mc = !isDay && item['種別']==='MC';
     if (mc) row.append(mcSettings(item,stage,refreshOverview));
     else if (!isDay) row.append(stageEditor(item,stage,redraw,refreshOverview));

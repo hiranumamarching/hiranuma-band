@@ -410,3 +410,17 @@ input.session-clock {
   text-align:center; font-size:16px; font-variant-numeric:tabular-nums;
 }
 input.session-clock[aria-invalid=true] { border-color:#a42132; }
+
+.timeline-item .item-when {
+  display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+  gap:12px; align-items:start; font-size:.94rem;
+}
+.timeline-item .item-when > label,.timeline-item .item-when > div {
+  display:grid; gap:6px; margin:0; line-height:1.4; font-weight:600;
+}
+.timeline-item .item-when .pills { display:grid; grid-template-columns:1fr 1fr; gap:3px; margin:0; }
+.timeline-item .item-when .pills button,.timeline-item .item-when input {
+  height:44px; min-width:0; padding:0 2px; margin:0; border-radius:10px;
+}
+.timeline-item .item-order-note,.timeline-item .item-settings p { margin:6px 0 12px; font-size:.84rem; }
+.timeline-item .item-settings select { display:block; max-width:100%; width:100%; min-width:0; }
