@@ -2311,6 +2311,77 @@
     const settings = el('details', undefined, 'layout-settings'); settings.append(el('summary', '人・楽器の追加と設定'), controls, members, combinedMembers, instruments);
     wrap.append(editLarge, drawing, settings, metadata, create); redraw(); return wrap;
   }
+  function assignmentEditor(item,set) {
+    const box=el('details',undefined,'assignment');
+    const summary=el('summary');
+    const families=new Map(data.masters.households.map(h=>[h['家庭ID'],h['家庭名']]));
+    const members=sortedMembers();
+    const kids=members.map(p=>({
+      id:p['子どもID'], name:SantaLines.name(item,p['氏名'],p['子どもID']),
+      family:families.get(p['家庭ID'])||'', home:p['家庭ID'], role:'子ども'
+    }));
+    const adults=active('guardians').map(p=>({
+      id:p['保護者ID'], name:p['表示名'], family:families.get(p['家庭ID'])||'', role:'保護者',
+      children:kids.filter(k=>k.home && k.home===p['家庭ID']).map(k=>k.name).join('・')
+    }));
+    const roster=new Map([...adults,...kids].map(p=>[p.id,p]));
+    const selected=new Set(teacherIds(item['担当']));
+    const current=el('div',undefined,'assignment-current');
+    const results=el('div',undefined,'assignment-results');
+    const search=el('input'); search.type='search';
+    const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
+    let role='保護者';
+    const tabs=pills([['保護者','保護者'],['子ども','子ども']],role,value=>{
+      role=value; search.value=''; populate();
+    },'担当者を探す');
+    function toggle(id) {
+      if (selected.has(id)) selected.delete(id); else selected.add(id);
+      set('担当',[...selected].join(','));
+      showSelected();
+    }
+    function showSelected() {
+      summary.textContent='担当者（'+(selected.size?selected.size+'人':'未選択')+'）';
+      current.replaceChildren();
+      for (const id of selected) {
+        const p=roster.get(id);
+        const label=p?[p.role,p.name,p.family].filter(Boolean).join('・'):'旧担当（名簿外）';
+        const remove=button(label+' ×',()=>toggle(id));
+        remove.setAttribute('aria-label',label+'を外す');
+        current.append(remove);
+      }
+      for (const b of results.querySelectorAll('button')) {
+        const on=selected.has(b.dataset.person);
+        b.setAttribute('aria-pressed',String(on));
+        b.lastChild.textContent=on?'✓ 選択中':'＋ 追加';
+      }
+    }
+    function populate() {
+      const adult=role==='保護者';
+      search.placeholder=adult?'保護者名・子どもの名前・家庭名':'子どもの名前・家庭名';
+      search.setAttribute('aria-label',search.placeholder+'で検索');
+      results.replaceChildren();
+      const query=normalize(search.value);
+      for (const p of adult?adults:kids) {
+        if (!normalize([p.name,p.family,p.children].join(' ')).includes(query)) continue;
+        const b=button('',()=>toggle(p.id));
+        b.dataset.person=p.id;
+        const name=el('span',p.name);
+        const hint=[p.family,p.children].filter(Boolean).join(' ／ ');
+        if (hint) name.append(el('small',hint));
+        b.append(name,el('span')); results.append(b);
+      }
+      if (!results.childElementCount) results.append(el('p','該当する'+role+'がいません。','muted'));
+      results.scrollTop=0;
+      showSelected();
+    }
+    search.addEventListener('input',populate);
+    const other=el('details');
+    other.open=!!item['担当自由入力'];
+    other.append(el('summary','名簿にない人を記入'),field('名前（個人カードには反映されません）',item['担当自由入力'],v=>set('担当自由入力',v)));
+    box.append(summary,current,el('p','複数選べます。公開後、選んだ人の本番案内に担当が表示されます。','muted'),tabs,search,results,other);
+    populate();
+    return box;
+  }
   function timelineEditor(item, redraw, refreshOverview = () => {}) {
     const row = el('article', undefined, 'timeline-item'); const set = (key, value, refresh = false) => { item[key] = value; mark('timelineItems', timelineKey(item)); if (refresh) redraw(); else refreshOverview(); };
     const remove = el('details',undefined,'plan-fold plan-delete');
@@ -2365,23 +2436,19 @@
       editPlace(data.masters.places.find(p => p['場所ID'] === value)?.['名称'] || '', true);
     }, '未定'));
     (isDay ? row : advanced).append(suggestions);
-    const people = el('details'); people.append(el('summary', '担当者・持ち物・注意点'));
-    const choices = [...active('guardians').map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...sortedMembers().map(person => [person['子どもID'], `子ども：${SantaLines.name(item,person['氏名'],person['子どもID'])}`])];
-    const selected = teacherIds(item['担当']); const buttons = el('div', undefined, 'pills'); buttons.setAttribute('role', 'group'); buttons.setAttribute('aria-label', '進行項目の担当');
-    buttons.append(guardianSelect('進行項目の担当を追加', choices.filter(([id]) => !selected.includes(id)), '', id => { if(id) set('担当', [...selected, id].join(','), true); }));
-    selected.forEach(id => buttons.append(button(`${choices.find(([key])=>key===id)?.[1] || '旧担当'}を外す`, () => set('担当', selected.filter(key=>key!==id).join(','), true))));
-    people.append(buttons, el('p', '名簿から選ぶと、保護者の本番案内に担当が表示されます。名前を手入力した場合は反映されません。', 'muted'));
+    const people = assignmentEditor(item,set);
+    const notes = el('details'); notes.append(el('summary','持ち物・注意点'));
     const mc = !isDay && item['種別']==='MC';
     if (mc) row.append(mcSettings(item,stage,refreshOverview));
     else if (!isDay) row.append(stageEditor(item,stage,redraw,refreshOverview));
-    people.append(field('担当の自由入力（保護者名など）', item['担当自由入力'], value => set('担当自由入力', value)), field('持ち物', item['持ち物'], value => set('持ち物', value)), field('注意点', item['注意点'], value => set('注意点', value), 'textarea'));
+    notes.append(field('持ち物', item['持ち物'], value => set('持ち物', value)), field('注意点', item['注意点'], value => set('注意点', value), 'textarea'));
     if (mc) {
       const options=el('details',undefined,'mc-extra');
-      options.append(el('summary','その他の設定'),people,advanced);
+      options.append(el('summary','その他の設定'),people,notes,advanced);
       row.append(options,remove);
-    } else row.append(people,advanced,remove);
-    for (const section of [advanced, people, suggestions]) {
-      const key = item['項目ID'] + '-' + section.firstChild.textContent;
+    } else row.append(people,notes,advanced,remove);
+    for (const section of [advanced, people, notes, suggestions]) {
+      const key = item['項目ID'] + '-' + (section===people?'担当者':section.firstChild.textContent);
       section.open = stageDetailsOpen.get(key) || false;
       section.addEventListener('toggle', () => { if (section.isConnected) stageDetailsOpen.set(key,section.open); });
     }

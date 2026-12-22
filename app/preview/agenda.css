@@ -424,3 +424,19 @@ input.session-clock[aria-invalid=true] { border-color:#a42132; }
 }
 .timeline-item .item-order-note,.timeline-item .item-settings p { margin:6px 0 12px; font-size:.84rem; }
 .timeline-item .item-settings select { display:block; max-width:100%; width:100%; min-width:0; }
+
+.assignment .assignment-current { display:flex; flex-wrap:wrap; gap:5px; }
+.assignment .assignment-current button { background:#e4f3eb; color:#12563c; max-width:100%; overflow-wrap:anywhere; }
+.assignment .pills { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.assignment .muted { margin:6px 0 10px; font-size:.86rem; }
+.assignment input[type=search] { width:100%; margin:8px 0; font-size:16px; }
+.assignment .assignment-results { max-height:min(238px,38vh); overflow:auto; border:1px solid var(--line); border-radius:12px; }
+.assignment .assignment-results button {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:48px;
+  border:0; border-bottom:1px solid var(--line); border-radius:0; padding:9px 10px; text-align:left;
+  background:white; color:#173b30; overflow-wrap:anywhere;
+}
+.assignment .assignment-results small { display:block; font-weight:400; color:#53665e; }
+.assignment .assignment-results button[aria-pressed=true] { background:#e4f3eb; color:#12563c; }
+.assignment .assignment-results button span:last-child { flex:none; color:#086342; font-size:.85rem; font-weight:600; }
+.assignment .assignment-results p { padding:10px; }
