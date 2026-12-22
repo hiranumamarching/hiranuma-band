@@ -41,6 +41,9 @@ table.responses {table-layout:fixed;width:100%;margin:10px 0 0;border-collapse:c
 .responses small {display:block;font-size:.72rem;font-weight:400;color:var(--muted)}
 .responses thead,.responses .duty-head {background:var(--kit-light,#e4f4e9);color:var(--navy)}
 .responses tbody .family-duty {background:white}
+.responses tbody tr:not(.family-duty):not(.duty-head) + .family-duty th,
+.responses tbody tr:not(.family-duty):not(.duty-head) + .family-duty td {border-top:2px solid var(--kit-light,#e4f4e9)}
+.responses .family-duty th {color:var(--navy)}
 .binary {display:flex;justify-content:center;gap:3px}
 .binary button {min-width:0;min-height:44px;width:min(46%,52px);padding:0;font-size:1.25rem;border-radius:12px;font-weight:700;color:#36405d;background:white;line-height:1}
 .binary button:first-child[aria-pressed=true] {background:#11694f;color:white;border-color:#11694f}

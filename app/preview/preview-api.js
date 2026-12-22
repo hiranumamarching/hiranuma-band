@@ -458,6 +458,49 @@ function handleWrite_(request) {
   }
 }
 
+// 練習の保存キーは家庭専用。既存の個人別回答は初回の家庭回答が保存されるまで合算する。
+function familyDutyKey_(id) { return 'family:' + id; }
+function dutyResponses_(guardians, sessions) {
+  const active = guardians.filter(g => asBoolean_(g['在籍']));
+  const people = new Map(active.map(g => [g['保護者ID'],g]));
+  const representatives = new Map();
+  for (const g of active) {
+    const key = familyDutyKey_(g['家庭ID']);
+    if (!representatives.has(key)) representatives.set(key,g);
+  }
+  const rows = latestRows_(readTable_('duty_offers'), r => r['保護者ID']+'|'+r['予定ID']);
+  const result = [], groups = new Map();
+  for (const row of rows) {
+    const id = row['保護者ID'], session = sessions[row['予定ID']];
+    if (!session) continue;
+    if (session['種別'] === '本番') {
+      if (people.has(id)) result.push(row);
+      continue;
+    }
+    const person = people.get(id);
+    const key = person ? familyDutyKey_(person['家庭ID']) : id;
+    const first = representatives.get(key);
+    if (!first) continue;
+    const index = key+'|'+row['予定ID'];
+    if (!groups.has(index)) groups.set(index,{first, legacy:[]});
+    const group = groups.get(index);
+    if (person) group.legacy.push(row);
+    else group.saved = row;
+  }
+  for (const {first,legacy,saved} of groups.values()) {
+    const combined = {...(saved || legacy[0]), '保護者ID':first['保護者ID'], '家庭ID':first['家庭ID']};
+    if (!saved && legacy.length > 1) {
+      for (const field of ['午前可否','午後可否','可否']) {
+        const values = legacy.map(row => row[field]).filter(v => v !== '' && v != null);
+        combined[field] = values.length ? values.some(asBoolean_) : '';
+      }
+      combined['メモ'] = [...new Set(legacy.map(row => row['メモ']).filter(Boolean))].join(' ／ ');
+    }
+    result.push(combined);
+  }
+  return result;
+}
+
 function parentBootstrap_(auth) {
   const householdId = auth.household['家庭ID'];
   const household = withoutKeys_(auth.household, ['招待トークン']);
@@ -474,9 +517,7 @@ function parentBootstrap_(auth) {
   const attendanceLatest = latestRows_(readTable_('attendance'), function(row) {
     return row['子どもID'] + '|' + row['予定ID'];
   });
-  const dutyLatest = latestRows_(readTable_('duty_offers'), function(row) {
-    return row['保護者ID'] + '|' + row['予定ID'];
-  });
+  const dutyLatest = dutyResponses_(guardians, indexBy_(inputSessions,'予定ID'));
   const memberIds = indexBy_(members, '子どもID');
   const guardianIds = indexBy_(guardians, '保護者ID');
   const ownAttendance = attendanceLatest.filter(function(row) { return !!memberIds[row['子どもID']]; });
@@ -586,7 +627,7 @@ function adminBootstrap_() {
     teacherAssignmentConflicts: teacherAssignmentConflicts_(activeSessions_()),
     teacherAvailability: latestRows_(readTable_('teacher_availability'), function(row) { return row['先生ID'] + '|' + row['予定ID'] + '|' + row['枠']; }),
     attendance: latestRows_(readTable_('attendance'), function(row) { return row['子どもID'] + '|' + row['予定ID']; }),
-    dutyOffers: latestRows_(readTable_('duty_offers'), function(row) { return row['保護者ID'] + '|' + row['予定ID']; }),
+    dutyOffers: dutyResponses_(masters.guardians, indexBy_(activeSessions_(),'予定ID')),
     dutyAssignments: dutyAssignments_(),
     layouts: layoutRows_(),
     events: latestRows_(readTable_('events'), function(row) { return row['予定ID']; }),
@@ -634,7 +675,8 @@ function saveParentMonth_(auth, request) {
   const months = indexBy_(latestRows_(readTable_('months'), function(row) { return row['月ID']; }), '月ID');
   const fallbackGuardianId = Object.keys(guardianMap)[0] || '';
   const priorAttendance = keyedRows_(latestRows_(readTable_('attendance'), function(row) { return row['子どもID'] + '|' + row['予定ID']; }), function(row) { return row['子どもID'] + '|' + row['予定ID']; });
-  const priorOffers = keyedRows_(latestRows_(readTable_('duty_offers'), function(row) { return row['保護者ID'] + '|' + row['予定ID']; }), function(row) { return row['保護者ID'] + '|' + row['予定ID']; });
+  const priorOffers = keyedRows_(dutyResponses_(Object.values(guardianMap), sessions), r => r['保護者ID']+'|'+r['予定ID']);
+  const submitted = new Set();
   const attendance = attendanceRows.map(function(row) {
     const session = sessions[row.sessionId];
     if (!memberMap[row.memberId] || !session) throw apiError_(API_ERROR.FORBIDDEN, 'この家庭では送信できない子どもまたは予定です。');
@@ -652,13 +694,18 @@ function saveParentMonth_(auth, request) {
     const guardianId = row.guardianId === undefined ? fallbackGuardianId : row.guardianId;
     if (!session || typeof guardianId !== 'string' || !guardianId || !Object.prototype.hasOwnProperty.call(guardianMap, guardianId)) throw apiError_(API_ERROR.FORBIDDEN, 'この家庭では送信できない当番可否です。');
     ensureDeadlineOpen_(months[session['月ID']], '保護者入力締切');
-    const prior=priorOffers[guardianId+'|'+row.sessionId]||{};
+    const event = session['種別'] === '本番';
+    const owner = event ? guardianId : familyDutyKey_(householdId);
+    const key = owner+'|'+row.sessionId;
+    if (submitted.has(key)) throw apiError_(API_ERROR.INVALID_REQUEST, '当番の回答が重複しています。画面を読み直してください。');
+    submitted.add(key);
+    const prior=priorOffers[(event ? guardianId : fallbackGuardianId)+'|'+row.sessionId]||{};
     const touched=row.morning!==undefined||row.afternoon!==undefined;
     if(!touched && (typeof prior['午前可否']==='boolean'||typeof prior['午後可否']==='boolean') && row.available!==undefined && partialAnswer_(row,'available',prior['可否'])!==prior['可否'])throw apiError_(API_ERROR.INVALID_REQUEST,'午前・午後を指定できる画面で回答してください。');
     for(const key of ['morning','afternoon'])if(row[key]!==undefined&&row[key]!==null&&typeof row[key]!=='boolean')throw apiError_(API_ERROR.INVALID_REQUEST,'当番の午前・午後は可能/不可/未回答で指定してください。');
     const morning=partialAnswer_(row,'morning',prior['午前可否']);const afternoon=partialAnswer_(row,'afternoon',prior['午後可否']);
     const available=touched?(morning===true||afternoon===true?true:morning===false&&afternoon===false?false:''):partialAnswer_(row,'available',prior['可否']);
-    return { '保護者ID': guardianId, '予定ID': row.sessionId, '可否': available, '午前可否':morning, '午後可否':afternoon, 'メモ': row.note === undefined ? prior['メモ'] || '' : String(row.note || ''), '送信時刻': new Date() };
+    return { '保護者ID': owner, '予定ID': row.sessionId, '可否': available, '午前可否':morning, '午後可否':afternoon, 'メモ': row.note === undefined ? prior['メモ'] || '' : String(row.note || ''), '送信時刻': new Date() };
   });
     if (attendance.length) appendObjects_('attendance', attendance);
     if (offers.length) appendObjects_('duty_offers', offers);

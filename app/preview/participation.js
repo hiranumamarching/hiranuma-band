@@ -10,7 +10,7 @@ function dutyGuardianName(g, masters) {
   const suffix = group.length > 1 ? '（' + (group.indexOf(g)+1) + '）' : '';
   return (family?.['家庭名'] ? family['家庭名']+'・' : '') + name + suffix;
 }
-// 候補・割当は保護者別。時間帯ごとに家庭内で1人でも可否を入力すれば回答済み。
+// 候補は本番のみ保護者別。割当は保護者別。時間帯ごとに家庭内で1人でも可否を入力すれば回答済み。
 
 function participationSummary(session, data, onMissing) {
   const yes = v => [true, 'true', 1, '1', '○'].includes(v);
@@ -48,11 +48,11 @@ function participationSummary(session, data, onMissing) {
     for (const answer of offers) {
       const value = answer[label + '可否'], id = answer['保護者ID'];
       if (yes(value) || no(value)) pending.delete(guardians.get(id)['家庭ID']);
-      if (yes(value)) candidates.add(id);
+      if (yes(value)) candidates.add(event ? id : guardians.get(id)['家庭ID']);
     }
     if (onMissing) for (const id of pending) onMissing(id,families.get(id),label+'の当番');
     return {label, pending:[...pending].map(id => families.get(id) || '家庭名未設定'),
-      candidates:[...candidates].map(id => dutyGuardianName(guardians.get(id),data.masters))};
+      candidates:[...candidates].map(id => event ? dutyGuardianName(guardians.get(id),data.masters) : families.get(id) || '家庭名未設定')};
   });
   return {periods, shifts, shortage, self, dayCount};
 }

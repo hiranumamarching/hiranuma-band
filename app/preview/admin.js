@@ -1117,11 +1117,15 @@
     table.append(body); summary.append(table, el('p', '子ども全員の出席回答と、家庭ごとの当番可否（午前・午後）がそろうと入力済です。時間帯未指定の旧回答は確認が必要です。', 'muted')); panel.append(summary);
     for (const s of monthSessions) panel.append(dutyCard(s));
   }
+  function dutyResponseName(s, g) {
+    if (s['種別'] === '本番' || !g) return dutyGuardianName(g,data.masters);
+    return data.masters.households.find(h => h['家庭ID'] === g['家庭ID'])?.['家庭名'] || '家庭名未設定';
+  }
   function familyNotes(s) {
     const attendance = data.attendance.filter(a => a['予定ID'] === s['予定ID']);
     const notes = el('details'); notes.append(el('summary', '家庭からの連絡事項（管理者のみ）'));
     for (const a of attendance.filter(a => a['連絡事項'])) { const member = data.masters.members.find(m => m['子どもID'] === a['子どもID']); notes.append(el('p', `${member?.['氏名'] || '退籍メンバー'}：${a['連絡事項']}`, 'note')); }
-    for (const d of data.dutyOffers.filter(d => d['予定ID'] === s['予定ID'] && d['メモ'])) { const guardian = data.masters.guardians.find(g => g['保護者ID'] === d['保護者ID']); notes.append(el('p', `${dutyGuardianName(guardian,data.masters)}：${d['メモ']}`, 'note')); }
+    for (const d of data.dutyOffers.filter(d => d['予定ID'] === s['予定ID'] && d['メモ'])) { const guardian = data.masters.guardians.find(g => g['保護者ID'] === d['保護者ID']); notes.append(el('p', `${dutyResponseName(s,guardian)}：${d['メモ']}`, 'note')); }
     if (notes.children.length === 1) return null;
     notes.className = 'plan-fold';
     notes.firstChild.textContent = '家庭からの連絡 ' + (notes.children.length - 1) + '件（管理者のみ）';
@@ -1133,7 +1137,13 @@
     const isEvent = s['種別'] === '本番';
     const counts = el('div'); card.append(counts);
     const notes = familyNotes(s);
-    const offerSummary=el('details');offerSummary.append(el('summary','当番可否・午前午後の回答'));active('guardians').forEach(g=>offerSummary.append(el('p',`${dutyGuardianName(g,data.masters)}：${dutyOfferLabel(g['保護者ID'],s['予定ID'])}`)));
+    const people = active('guardians');
+    const respondents = isEvent ? people : people.filter((g,i) => people.findIndex(p => p['家庭ID'] === g['家庭ID']) === i);
+    const offerSummary = el('details');
+    offerSummary.append(el('summary', isEvent ? '当番可否・保護者別' : '当番可否・家庭別'));
+    for (const g of respondents) {
+      offerSummary.append(el('p', dutyResponseName(s,g)+'：'+dutyOfferLabel(g['保護者ID'],s['予定ID'])));
+    }
     offerSummary.className = 'plan-fold';
     offerSummary.append(el('p','時間帯の指定がない以前の回答は未回答に含みます。','muted'));
     const allRoles = [...new Set([...roles, ...data.dutyAssignments.filter(d => d['予定ID'] === s['予定ID']).map(d => d['役割'])])];
@@ -1147,7 +1157,7 @@
       counts.replaceChildren();
       for (const shift of stats.shifts) {
         const row = el('div', undefined, 'duty-status');
-        row.append(el('strong',shift.label), el('span','候補 ' + shift.candidates.length + '名'),
+        row.append(el('strong',shift.label), el('span','候補 ' + shift.candidates.length + (isEvent ? '名' : '家庭')),
           el('span','未回答 ' + shift.pending.length + '家庭','muted'));
         if (shift.candidates.length) row.append(el('span',shift.candidates.join('、'),'candidate-names'));
         counts.append(row);
@@ -1165,7 +1175,11 @@
       if (allRoles.length > 1) rolePicker.append(pills(allRoles.map(r => [r, r]), role, r => { role = r; renderRole(); }, '当番の役割'));
       // Keep the original storage key while presenting one all-day event shift.
       if (!isEvent && divisions.length > 1) rolePicker.append(pills(divisions.map(label => [label,label]), dutySlot, value => { dutySlot = value; renderRole(); }, '当番の時間帯'));
-      const options = active('guardians').map(g => [g['保護者ID'], `${dutyGuardianName(g,data.masters)}（${dutyOfferLabel(g['保護者ID'],s['予定ID'])}）`]);
+      const options = people.map(g => {
+        const respondent = isEvent ? g : respondents.find(p => p['家庭ID'] === g['家庭ID']);
+        const label = dutyOfferLabel(respondent['保護者ID'],s['予定ID']);
+        return [g['保護者ID'], dutyGuardianName(g,data.masters)+'（'+(isEvent ? '' : '家庭の回答：')+label+'）'];
+      });
       const roleAssignments = data.dutyAssignments.filter(d => {
         if (d['予定ID'] !== s['予定ID'] || d['役割'] !== role || !d['保護者ID']) return false;
         if (isEvent) return true;

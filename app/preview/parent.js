@@ -65,8 +65,11 @@
     const today=now.slice(0,10);
     return s.日付<today || (s.日付===today && /^\d{2}:\d{2}$/.test(s.解散) && now.slice(11,16)>=s.解散);
   }
+  function dutyRespondents(s) {
+    return guardians().slice(0, s['種別'] === '本番' ? 2 : 1);
+  }
   function missingDuty(s, includeDraft = true) {
-    const offers = guardians().map(g => offerValue(g['保護者ID'], s['予定ID'], includeDraft));
+    const offers = dutyRespondents(s).map(g => offerValue(g['保護者ID'], s['予定ID'], includeDraft));
     if (!offers.length) return [];
     return dutySlots(s).filter(([key]) => !offers.some(o => typeof o[key] === 'boolean')).map(([,label]) => label);
   }
@@ -114,6 +117,7 @@
     return bar;
   }
   let showPast = false;
+  let answerDay = new URLSearchParams(location.search).get('day');
   function familyMenu() {
     const nav = $('tabs');
     nav.classList.add('winter-family');
@@ -323,6 +327,9 @@
     const past = dates.filter(s=>s['日付']<today);
     const upcoming = dates.filter(s=>s['日付']>=today);
     const required = upcoming.filter(s=>!isAllDayRest(s));
+    const requested = answerDay && dates.find(s => s['日付'] === answerDay);
+    if (requested && past.includes(requested)) showPast = true;
+    answerDay = null;
     const context = el('div',undefined,'answer-context');
     const count = el('strong');
     count.setAttribute('aria-live','polite');
@@ -333,7 +340,6 @@
     },undefined,'text-link');
     const tools = el('div',undefined,'answer-tools');
     tools.append(el('span','○ 出席・当番可　× 欠席・不可'), bulk);
-    if (guardians().length > 1 && required.length) panel.append(el('p','お子さんの出欠は家庭で共有します。当番は時間帯ごとに1人が○か×を選べば回答済みです。','muted'));
     if (required.length) panel.append(tools);
     if (window.WinterSample && !upcoming.length) {
       panel.append(el('p','過去の回答は下の「過去の予定」で確認できます。','muted'));
@@ -364,7 +370,11 @@
         if (window.WinterSample && !upcoming.length) bar.hidden = !showPast && !hasUnsavedAnswers();
       });
       history.append(el('summary','過去の予定（'+past.length+'日）'));
-      past.forEach(s=>history.append(sessionEditor(s,update,Boolean(window.WinterSample))));
+      past.forEach(s=>{
+        const card = sessionEditor(s,update,Boolean(window.WinterSample));
+        if (s === requested) cards.set(s,card);
+        history.append(card);
+      });
       panel.append(history);
     }
     const bar = el('div',undefined,'save-bar parent-save-bar');
@@ -375,6 +385,7 @@
     bar.append(saveFeedbackNode,saveButton);
     bar.hidden = Boolean(window.WinterSample && !upcoming.length && !showPast && !hasUnsavedAnswers());
     panel.append(bar);
+    if (requested) requestAnimationFrame(() => cards.get(requested)?.scrollIntoView({block:'center'}));
     setSaveFeedback(state.saveFeedback.kind,state.saveFeedback.text || (window.WinterSample?.ownFamily ? '途中でも保存できます' : window.WinterSample ? '回答を選ぶと途中でも保存できます' : '途中でも保存できます'));
   }
   function sessionEditor(s,update,past=false) {
@@ -432,6 +443,7 @@
     const noteSummary = el('summary','連絡事項・当番メモ');
     notes.append(noteSummary);
     function guardianName(g, i) {
+      if (!event) return '保護者当番';
       const name = g['表示名'];
       if (!name) return '保護者' + (i+1);
       return guardians().some(other => other !== g && other['表示名'] === name) ? name + '（' + (i+1) + '）' : name;
@@ -479,14 +491,16 @@
       lab.append(input); notes.append(lab);
     }
     members().forEach(m => row(m));
-    if (guardians().length) {
+    const respondents = dutyRespondents(s);
+    if (event && respondents.length) {
       const timing = body.insertRow();
       timing.className = 'duty-head';
       timing.append(el('th','保護者の当番'), ...slots.map(([,label]) => el('th',label)));
-      guardians().forEach((g,i) => row(null,g,i));
     }
+    respondents.forEach((g,i) => row(null,g,i));
     card.append(table);
-    guardians().forEach((g,i) => {
+    if (event && respondents.length > 1) card.append(el('small','当番は時間帯ごとに1人が回答すれば完了です。2人とも参加できる場合は両方に○をつけてください。','muted'));
+    respondents.forEach((g,i) => {
       const offer = offerValue(g['保護者ID'],sid);
       if (typeof offer.available==='boolean' && offer.morning===undefined && offer.afternoon===undefined)
         card.append(el('small',guardianName(g,i)+'の以前の当番回答：'+(offer.available?'可能':'不可')+'（時間帯未指定）'));
