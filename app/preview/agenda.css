@@ -374,3 +374,30 @@ dialog.day-picker {
 .day-grid :nth-child(7n+1):not([aria-pressed=true]) { color:#af2541; }
 .day-grid button[aria-current=date] { box-shadow:inset 0 0 0 2px #78b38b; }
 .day-picker > button { margin-top:12px; min-width:60%; }
+
+/* 本番準備は全月の一覧。未保存時は月単位の保存操作を残す。 */
+.app-shell #workspace.show-browsing:not(.save-needed) > .toolbar { display:none; }
+.show-directory { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.show-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.show-directory h2,.show-directory h3,.show-directory p { margin:0; }
+.show-heading h2 { font-size:1.18rem; }
+.show-directory h3,.show-history summary { color:var(--navy); font-size:.95rem; font-weight:700; }
+.show-history summary { padding:12px 0; cursor:pointer; }
+.show-row { background:white; border:1px solid var(--line); border-radius:15px; overflow:hidden; }
+.show-row + .show-row { margin-top:10px; }
+.show-directory > .show-row { margin:0; }
+.show-directory .show-open { display:grid; width:100%; text-align:left; position:relative; padding:14px 38px 14px 14px; gap:4px; border:none; background:white; color:var(--ink); overflow-wrap:anywhere; }
+.show-open::after { content:'›'; position:absolute; right:15px; top:calc(50% - 16px); color:var(--navy); font-size:1.45rem; }
+.show-open .show-date { display:flex; align-items:center; flex-wrap:wrap; gap:6px; color:var(--navy); font-weight:700; font-size:.88rem; }
+.show-open strong { font-size:1.05rem; }
+.show-open small { font-weight:400; color:var(--muted); }
+.show-shortcuts { display:grid; grid-template-columns:1.35fr 1fr .95fr 1.1fr; background:var(--kit-light); }
+.show-directory .show-shortcuts button { color:var(--kit-forest); font-size:clamp(.75rem,3.5vw,.95rem); font-weight:700; border:0; border-radius:0; min-height:46px; padding:4px 0; background:transparent; }
+.show-shortcuts button + button { border-left:1px solid var(--line); }
+.show-row button:focus-visible { outline-offset:-3px; }
+.show-row button:active { box-shadow:inset 0 0 0 2px var(--navy); }
+.show-create > button,.show-create label { display:block; width:100%; margin-top:12px; }
+.show-create input { width:100%; min-width:0; box-sizing:border-box; }
+@media (max-width:359px) { .show-shortcuts { grid-template-columns:1fr 1fr; } }
+.event-links.from-plan #event-back { grid-column:1/-1; }
+.show-open .schedule-state { font-size:.75rem; }

@@ -196,6 +196,8 @@
     const live = window.WinterSample ? sessions().filter(sharedNow).length : count - drafts;
     const revisions = window.WinterSample ? unpublished().filter(revised).length : 0;
     if (window.WinterSample) $('go-publish').textContent = Number(monthId.slice(-2))+'月分の公開内容を確認';
+    const browsing = tab === 'event' && Boolean($('show-list-title'));
+    $('workspace').classList.toggle('show-browsing',browsing);
     $('month-title').textContent = monthName();
     $('save-state').textContent = (changed ? '未保存の変更あり\n' : '') + (!data.shared ? '公開状況を再確認' :
       count ? '公開中 ' + live + '件' + (revisions ? '（うち変更未公開 '+revisions+'件）' : '') + (drafts>revisions ? (window.WinterSample?' ／ 新規下書き ':' ／ 下書き ') + (drafts-revisions) + '件' : '') : '保存済みの予定なし');
@@ -266,6 +268,12 @@
     const navigationButton = ([id, label, icon, hint]) => {
       const b = button(label, () => {
         selectedPlan = null;
+        if (id === 'event') {
+          showDirectory = !fromHome;
+          directoryReturn = fromHome;
+          fromHome = false;
+          lastShowId = '';
+        }
         tab = id;
         render();
         const target = $('tabs').querySelector('[aria-pressed="true"]');
@@ -399,6 +407,8 @@
   }
   function openEventSchedule(s) {
     if (!data.sessions.some(session => session['予定ID'] === s['予定ID'] && session['種別'] === '本番' && monthKey(session['月ID']) === monthKey(monthId))) { message('この月の本番予定を選んでください。', true); return; }
+    showDirectory = false;
+    directoryReturn = tab === 'event';
     selectedPlan = s['予定ID']; selectedEvents.set(monthId, s['予定ID']); eventViews.set(s['予定ID'], 'day'); selectedTimelineItems.delete(s['予定ID']); tab = 'event'; render();
     $('event-back').focus(); $('panel').scrollIntoView({ block: 'start' });
   }
@@ -681,7 +691,7 @@
     const panel = $('panel'), list = sessions();
     const selected = list.find(s => s['予定ID'] === selectedPlan);
     if (selected) {
-      const back = button('‹ 予定一覧に戻る', showPlanList);
+      const back = button('‹ 本番一覧', showEventList);
       back.id = 'back-to-plan';
       panel.append(back, planCard(selected));
       return;
@@ -1372,7 +1382,123 @@
   let openDialogue=window.WinterSample?.view==='santa';
   const eventChoice=s=>s['予定ID']===window.WinterSample?.extraId
     ?sessionLabel(s).replace(' クリスマスコンサート（見本）','（見本）'):sessionLabel(s);
-  if(window.WinterSample) window.WinterSample.selectShow=id=>selectedEvents.set(monthId,id);
+  // The bottom tab opens the directory. A named home card already selects a show.
+  let fromHome = false;
+  let showDirectory = !window.WinterSample?.view || window.WinterSample.view === 'home';
+  let directoryReturn = false;
+  let lastShowId = '';
+  if (window.WinterSample) window.WinterSample.selectShow = id => {
+    selectedEvents.set(monthId, id);
+    fromHome = true;
+  };
+
+  function showEventList() {
+    showDirectory = true;
+    selectedPlan = null;
+    render();
+    const previous = Array.from($('panel').querySelectorAll('.show-open')).find(b => b.dataset.showId === lastShowId);
+    (previous || $('show-list-title')).focus({preventScroll:true});
+    if (previous) previous.scrollIntoView({block:'center'});
+    else window.scrollTo(0,0);
+  }
+
+  function prepareShow(s, view) {
+    const next = monthKey(s['月ID']);
+    if (next !== monthId && !switchMonth(next)) return;
+    const id = s['予定ID'];
+    selectedEvents.set(monthId,id);
+    selectedPlan = lastShowId = id;
+    selectedTimelineItems.delete(id);
+    eventViews.set(id,view);
+    directoryReturn = true;
+    showDirectory = false;
+    render();
+    $('event-back').focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+
+  function newShowDialog() {
+    const dialog = el('dialog',undefined,'session-add-dialog show-create');
+    dialog.setAttribute('aria-label','新しい本番');
+    const clearError = () => { error.textContent=''; };
+    const name = field('本番名','',clearError);
+    const date = field('本番日','',clearError,'date');
+    const input = date.querySelector('input');
+    input.min = '2000-01-01';
+    input.max = '2099-12-31';
+    const error = el('p','','error');
+    error.setAttribute('role','alert');
+    const add = button('本番を追加して準備へ',() => {
+      const title = name.querySelector('input').value.trim();
+      if (!title) { error.textContent='本番名を入力してください。'; name.querySelector('input').focus(); return; }
+      if (!input.value || !input.checkValidity()) { error.textContent='本番日を選んでください。'; input.focus(); return; }
+      const next = monthKey(input.value);
+      if (next !== monthId && hasChanges()) { error.textContent='別の月の本番を作る前に、編集中の変更を保存してください。'; return; }
+      if (data.sessions.some(s => s.種別==='本番' && s.日付===input.value && eventTitle(s)===title)) {
+        error.textContent='同じ日の同名の本番があります。一覧から選んでください。'; return;
+      }
+      if (next !== monthId && !switchMonth(next)) return;
+      const session = createSession({date:input.value,type:'本番'},data.masters.places.filter(placeIsActive));
+      dialog.close();
+      stageSessions([session]);
+      eventFor(session).本番名 = title;
+      dirty.events.add(session.予定ID);
+      eventBasicsOpen.set(session.予定ID,true);
+      prepareShow(session,'day');
+      message('追加しました。「下書きを保存」で保存してください。');
+    },undefined,'primary');
+    dialog.append(el('h2','新しい本番'),name,date,error,add,
+      button('前年の本番から作る',()=>{dialog.close();openRepeat();}),
+      button('キャンセル',()=>dialog.close()));
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function renderShowDirectory(panel) {
+    const list = el('section',undefined,'show-directory');
+    const title = el('h2','本番を選ぶ');
+    title.id='show-list-title';
+    title.tabIndex=-1;
+    const head = el('div',undefined,'show-heading');
+    head.append(title,button('＋ 新しい本番',newShowDialog,undefined,'primary'));
+    list.append(head);
+    const today = localDateKey();
+    const shows = data.sessions.filter(s=>s.種別==='本番').sort((a,b)=>a.日付.localeCompare(b.日付));
+    const upcoming = shows.filter(s=>s.日付>=today);
+    const past = shows.filter(s=>s.日付<today).reverse();
+    function card(s) {
+      const id = s.予定ID;
+      const row = el('article',undefined,'show-row');
+      const open = button('',()=>prepareShow(s,'day'),undefined,'show-open');
+      open.dataset.showId=id;
+      const venue = data.events.find(e=>e.予定ID===id)?.会場;
+      const date = el('span',s.日付.slice(0,4)+'年 '+dayLabel(s.日付),'show-date');
+      date.append(stateBadge(s));
+      open.append(date,el('strong',eventTitle(s)));
+      if (venue) open.append(el('small',venue));
+      const shortcuts = el('div',undefined,'show-shortcuts');
+      for (const [key,label] of [['day','当日の流れ'],['stage','曲・MC'],['layout','配置図'],['review','振り返り']]) {
+        const link = button(label,()=>prepareShow(s,key));
+        link.setAttribute('aria-label',label+'　'+sessionLabel(s));
+        shortcuts.append(link);
+      }
+      row.append(open,shortcuts);
+      return row;
+    }
+    list.append(el('h3','これからの本番'));
+    if (!upcoming.length) list.append(el('p','今後の本番はありません。「＋ 新しい本番」から追加できます。','muted'));
+    for (const s of upcoming) list.append(card(s));
+    if (past.length) {
+      const history = el('details',undefined,'show-history');
+      history.open = !upcoming.length || past.some(s=>s.予定ID===lastShowId || scheduleChanged(s));
+      history.append(el('summary','終了した本番（'+past.length+'件）'));
+      for (const s of past) history.append(card(s));
+      list.append(history);
+    }
+    panel.append(list);
+  }
+
   function openHandout(session, event, timeline, trigger, initialMode) {
     const page = el('section', undefined, 'child-print');
     const bar = el('div', undefined, 'child-controls');
@@ -1559,36 +1685,41 @@
     });
   }
   function renderEvent() {
-    $('panel').append(repeatButton());
     const panel = $('panel'); const candidates = eventSessions();
-    const actions = el('div', undefined, 'event-links');
-    const back = button('‹ 予定一覧に戻る', showPlanList);
-    back.id = 'event-back'; actions.append(back); panel.append(actions);
-    if (!candidates.length) panel.append(el('section', '「予定・当番」タブで予定の種別を「本番」にすると、ここで編集できます。', 'card warning'));
-    else {
-      const preferred=selectedEvents.get(monthId) || (['santa','encore','home',null].includes(window.WinterSample?.view) && window.WinterSample.extraId);
-      let selectedId = (candidates.find(s=>s['予定ID']===preferred) || candidates[0])['予定ID'];
-      actions.append(button('出欠・当番を編集', () => editSession(candidates.find(s => s['予定ID'] === selectedId))));
-      const selector = el('section', undefined, 'card event-selector');
-      const body = el('div'); const draw = () => { body.replaceChildren(eventEditor(candidates.find(s => s['予定ID'] === selectedId))); updateSaveState(); };
-      if (candidates.length === 1) {
-        selector.append(el('h2', sessionLabel(candidates[0]), 'single-event'));
-      } else {
-        selector.append(pills(candidates.map(s => [s['予定ID'], eventChoice(s)]), selectedId, id => {
-          selectedId = id; selectedPlan = id; selectedEvents.set(monthId, id); draw();
-        }, '編集する本番'));
-      }
-      selector.append(body); panel.append(selector); draw();
-      if(openDialogue && selectedId===window.WinterSample.extraId){
-        openDialogue=false;
-        requestAnimationFrame(()=>{
-          const row=body.querySelector('.santa-intro') || body.querySelector('.santa-dialogue');
-          row?.scrollIntoView({block:'start'});
-        });
-      }
-    }
+    if (!showDirectory && candidates.length) return renderSelectedShow(panel,candidates);
+    renderShowDirectory(panel);
     const references = data.references || {};
     const annual=el('details',undefined,'plan-fold');annual.append(el('summary','年間の本番候補・資料'));annual.append(references.status === 'ready' ? referenceEventEditor(references.annualEvents || []) : referenceImportCard());panel.append(annual);
+  }
+  function renderSelectedShow(panel,candidates) {
+    const actions = el('div', undefined, 'event-links');
+    const back = button('‹ 本番一覧', showEventList);
+    back.id = 'event-back'; actions.append(back); panel.append(actions);
+    if (!directoryReturn && selectedPlan) {
+      actions.append(button('予定一覧に戻る', showPlanList));
+      actions.classList.add('from-plan');
+    }
+    const preferred=selectedEvents.get(monthId) || (['santa','encore','home',null].includes(window.WinterSample?.view) && window.WinterSample.extraId);
+    let selectedId = (candidates.find(s=>s['予定ID']===preferred) || candidates[0])['予定ID'];
+    actions.append(button('出欠・当番を編集', () => editSession(candidates.find(s => s['予定ID'] === selectedId))));
+    const selector = el('section', undefined, 'card event-selector');
+    const body = el('div'); const draw = () => { body.replaceChildren(eventEditor(candidates.find(s => s['予定ID'] === selectedId))); updateSaveState(); };
+    lastShowId = selectedId;
+    if (directoryReturn || candidates.length === 1) {
+      selector.append(el('h2', sessionLabel(candidates.find(s=>s.予定ID===selectedId)), 'single-event'));
+    } else {
+      selector.append(pills(candidates.map(s => [s['予定ID'], eventChoice(s)]), selectedId, id => {
+        selectedId = id; selectedPlan = id; selectedEvents.set(monthId, id); draw();
+      }, '編集する本番'));
+    }
+    selector.append(body); panel.append(selector); draw();
+    if(openDialogue && selectedId===window.WinterSample.extraId){
+      openDialogue=false;
+      requestAnimationFrame(()=>{
+        const row=body.querySelector('.santa-intro') || body.querySelector('.santa-dialogue');
+        row?.scrollIntoView({block:'start'});
+      });
+    }
   }
   const eventViews = new Map(), selectedTimelineItems = new Map(), eventBasicsOpen = new Map();
   function openEventTemplate(session, onAdded) {
