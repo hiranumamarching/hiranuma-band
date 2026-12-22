@@ -404,3 +404,9 @@ dialog.day-picker {
 @media (max-width:359px) { .show-shortcuts { grid-template-columns:1fr 1fr; } }
 .event-links.from-plan #event-back { grid-column:1/-1; }
 .show-open .schedule-state { font-size:.75rem; }
+
+input.session-clock {
+  width:100%; min-width:0; max-width:100%; min-height:44px; box-sizing:border-box;
+  text-align:center; font-size:16px; font-variant-numeric:tabular-nums;
+}
+input.session-clock[aria-invalid=true] { border-color:#a42132; }

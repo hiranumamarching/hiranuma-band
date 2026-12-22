@@ -151,6 +151,15 @@
     });
   }
   async function requestSave() {
+    const invalidTime = $('panel').querySelector('.session-clock:invalid');
+    if (invalidTime) {
+      for (let node=invalidTime.parentElement; node; node=node.parentElement) {
+        if (node.tagName==='DETAILS') node.open=true;
+      }
+      invalidTime.focus();
+      invalidTime.reportValidity();
+      return;
+    }
     if (busy || !hasChanges()) return;
     const blankMC = data.timelineItems.find(t=>t['種別']==='MC' && t['有効']!==false &&
       dirty.timelineItems.has(timelineKey(t)) && !String(t['内容']||'').trim());
@@ -495,6 +504,70 @@
       (candidates.length === 1 && candidates[0]['名称'] === '平沼小学校' ? candidates[0] : undefined);
   }
   const sessionTypes = ['通常練習', '本番', 'その他'].map(type => [type, type]);
+  // Keep numeric entry separate from the HH:mm values used for drafts and publishing.
+  function sessionTime(label, value, change, last) {
+    const wrap = el('label',label);
+    const input = el('input',undefined,'session-clock');
+    const error = el('small','','error');
+    let committed = value || '';
+    let current = committed;
+    function apply(next) {
+      if (next === current) return;
+      current = next;
+      change(next);
+    }
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.autocomplete = 'off';
+    input.enterKeyHint = last ? 'done' : 'next';
+    input.placeholder = '未定';
+    input.value = committed;
+    error.setAttribute('role','alert');
+    error.hidden = true;
+    function parse() {
+      const raw = input.value.normalize('NFKC').trim();
+      if (!raw) return '';
+      const parts = raw.match(/^(\d{1,2}):?(\d{2})$/);
+      if (!parts || Number(parts[1])>23 || Number(parts[2])>59) return null;
+      return parts[1].padStart(2,'0')+':'+parts[2];
+    }
+    function validate(show) {
+      const invalid = parse()===null;
+      const note = '0:00〜23:59 の時刻を入力してください（例 930）。';
+      input.setCustomValidity(invalid ? note : '');
+      error.hidden = !invalid || !show;
+      error.textContent = error.hidden ? '' : note;
+      input.setAttribute('aria-invalid',String(!error.hidden));
+      return !invalid;
+    }
+    function commit() {
+      if (!validate(true)) return false;
+      const next = parse();
+      input.value = next;
+      committed = next;
+      apply(next);
+      return true;
+    }
+    input.addEventListener('focus',()=>{
+      if (input.value) requestAnimationFrame(()=>{ if (document.activeElement===input) input.select(); });
+    });
+    input.addEventListener('input',()=>{
+      validate(false);
+      // Reflect complete values before the save button is tapped, even on touch devices.
+      apply(parse() ?? committed);
+    });
+    input.addEventListener('blur',commit);
+    input.addEventListener('keydown',e=>{
+      if (e.key!=='Enter' || e.isComposing) return;
+      e.preventDefault();
+      if (!commit()) return;
+      const clocks = [...wrap.parentElement.querySelectorAll('.session-clock')];
+      const next = clocks[clocks.indexOf(input)+1];
+      if (next) next.focus(); else input.blur();
+    });
+    wrap.append(input,error);
+    return wrap;
+  }
   // A blank native date field may open on the phone's current month.
   // Session dates must belong to the month being edited, even across New Year.
   function sessionDate(label, value, change) {
@@ -968,7 +1041,7 @@
       schedule.append(pattern);
     }
     const timesSection = el('section', undefined, 'session-times'); timesSection.append(el('h3', s['種別'] !== '本番' && BandPracticePlan.mode(s) === 'off' ? '再開時のために保持する時刻' : '時刻を確認・調整'));
-    const times = el('div', undefined, 'grid'); for (const key of timeFields) times.append(field(key, s[key], v => { protectedSet.add(key); set(key, v); }, 'time')); timesSection.append(times); if (s['種別'] === '本番') timesSection.append(el('p', '空欄は時間未定として保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => set(key, '')); card.replaceWith(sessionCard(s)); }));
+    const times = el('div', undefined, 'grid'); for (const key of timeFields) times.append(sessionTime(key, s[key], v => { protectedSet.add(key); set(key, v); }, key==='解散')); timesSection.append(el('p','数字で入力（例 930 → 09:30、1530 → 15:30）','muted'),times); if (s['種別'] === '本番') timesSection.append(el('p', '空欄は時間未定として保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => set(key, '')); card.replaceWith(sessionCard(s)); }));
     if (s['種別'] !== '本番' && BandPracticePlan.mode(s) !== 'off') {
       const standard = BandPracticePlan.defaults(BandPracticePlan.mode(s));
       const reset = el('details',undefined,'plan-fold');
@@ -1903,8 +1976,8 @@
     }));
     const essentials = el('div', undefined, 'grid');
     essentials.append(sessionDate('日付', session['日付'], value => { session['日付'] = value; mark('sessions', sessionId); refreshEventLabel(); }), field('会場', event['会場'], value => { event['会場'] = value; placeLabel.textContent = value || '会場未定'; mark('events', sessionId); }));
-    timeFields.forEach(key => essentials.append(field(key + '（未定可）', session[key], value => { session[key] = value; mark('sessions', sessionId); }, 'time')));
-    heading.append(essentials, el('p', '時刻の空欄は「未定」で保存します。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => { session[key] = ''; }); mark('sessions', sessionId); render(); }), placePicker(session, () => render()), field('共有備考', session['備考'], value => { session['備考'] = value; mark('sessions', sessionId); }, 'textarea'));
+    timeFields.forEach(key => essentials.append(sessionTime(key + '（未定可）', session[key], value => { session[key] = value; mark('sessions', sessionId); }, key==='解散')));
+    heading.append(essentials, el('p', '時刻は数字で入力（例 930 → 09:30）。空欄は未定です。', 'muted'), button('時刻を未定にする', () => { timeFields.forEach(key => { session[key] = ''; }); mark('sessions', sessionId); render(); }), placePicker(session, () => render()), field('共有備考', session['備考'], value => { session['備考'] = value; mark('sessions', sessionId); }, 'textarea'));
 
     let view=eventViews.get(sessionId)||(openDialogue && sessionId===window.WinterSample.extraId?'stage':
       ['stage','layout','review'].includes(window.WinterSample?.view)?window.WinterSample.view:'day');
