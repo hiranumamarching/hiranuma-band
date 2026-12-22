@@ -3,19 +3,19 @@
 @media screen {
   :root {
     --navy:#08673a;--ink:#191e1b;--muted:#536158;--line:#d8e2db;--bg:#f4f7f5;
-    --kit-black:#141514;--kit-gold:#ebce83;--kit-green:#08793a;--kit-light:#e4f4e9;
+    --kit-forest:#164b3b;--kit-gold:#eacc88;--kit-green:#28663f;--kit-light:#e2f2e9;
     accent-color:var(--kit-green)
   }
-  body>header,body>.app-header,.preview-roles,.winter-bottom{background:var(--kit-black);color:var(--kit-gold);box-shadow:none}
+  body>header,body>.app-header,.preview-roles{background:var(--kit-forest);color:var(--kit-gold);box-shadow:none}
   body>header h1,body>header .eyebrow,.app-header .app-brand h1,.app-header .app-brand .eyebrow{color:var(--kit-gold)}
   .app-mode,.home-brand small{color:#eeddb2;border:1px solid #877548;border-radius:20px;font-size:.72rem;padding:3px 8px;white-space:nowrap}
   .app-brand img,.home-brand img{border-radius:50%;filter:grayscale(1) invert(1) contrast(1.88) sepia(1) saturate(1.5) brightness(.88);mix-blend-mode:screen}
-  .preview-roles>*{background:#282a28;color:#f7f5ee}
-  .preview-roles [aria-current=page],.preview-roles a:active{background:var(--kit-gold);color:var(--kit-black)}
-  .winter-bottom{border-color:var(--kit-black)}
-  .winter-bottom button,.winter-bottom a.open-scores{background:var(--kit-black);color:#efeee8}
-  .winter-bottom button[aria-current=page],.winter-bottom button:active,.winter-bottom a.open-scores:active{color:#f4d787;background:#343126}
-  .winter-bottom .missing-badge:not([hidden]){box-shadow:0 0 0 2px var(--kit-black)}
+  .preview-roles>*{background:#285d4e;color:#f7f5ee}
+  .preview-roles [aria-current=page],.preview-roles a:active{background:var(--kit-gold);color:var(--kit-forest)}
+  .winter-bottom{background:white;border-color:var(--line);box-shadow:none}
+  .winter-bottom button,.winter-bottom a.open-scores{background:white;color:#596860}
+  .winter-bottom button[aria-current=page],.winter-bottom button:active,.winter-bottom a.open-scores:active{color:var(--kit-forest);background:var(--kit-light)}
+  .winter-bottom .missing-badge:not([hidden]){box-shadow:0 0 0 2px white}
   button.primary,.dash-form button{background:var(--kit-green);color:white;border-color:var(--kit-green)}
   .ac,.ac h2,.ac h3,.ac .ac-row strong{color:var(--ink)}
   .ac .ac-box,.ac .ac-row{border-color:var(--line)}
@@ -31,7 +31,7 @@
   .family-times,.responses thead,.responses .family-duty{background:var(--kit-light)}
   .winter-menu #workspace .month-row[open]>summary,.agenda-filters,.event-selector .event-view-tabs{background:var(--kit-light)}
   .winter-at-home .home-brand{
-    background:var(--kit-black);display:flex;align-items:center;gap:10px;
+    background:var(--kit-forest);display:flex;align-items:center;gap:10px;
     padding:9px max(14px,calc((100vw - 560px)/2)) 14px;color:var(--kit-gold)
   }
   .home-brand img{width:36px;height:36px}
@@ -92,21 +92,4 @@
   .winter-home .attention small{padding:4px;font-size:.75rem}
   .winter-home .attention strong{font-size:.89rem}
   .home-brand h1{font-size:1rem}
-}
-
-@media screen {
-  .admin-preview {
-    --kit-black: #164b3b;
-    --kit-gold: #eacc88;
-    --kit-green: #28663f;
-    --kit-light: #e2f2e9;
-  }
-  .admin-preview .preview-roles > :not([aria-current=page]):not(:active) { background: #285d4e; }
-  .admin-preview .winter-bottom { background: white; border-color: var(--line); }
-  .admin-preview .winter-bottom button,
-  .admin-preview .winter-bottom a.open-scores { background: white; color: #596860; }
-  .admin-preview .winter-bottom button[aria-current=page],
-  .admin-preview .winter-bottom button:active,
-  .admin-preview .winter-bottom a.open-scores:active { background: var(--kit-light); color: var(--kit-black); }
-  .admin-preview .winter-bottom .missing-badge:not([hidden]) { box-shadow: 0 0 0 2px white; }
 }
