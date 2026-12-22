@@ -93,3 +93,19 @@
   .winter-home .attention strong{font-size:.89rem}
   .home-brand h1{font-size:1rem}
 }
+
+@media screen {
+  .family-overview > h3 { margin:16px 0 6px; font-size:.96rem; }
+  .family-person .family-row { position:relative; border-top:1px solid var(--line); }
+  .family-row > details > summary { flex-wrap:wrap; padding:9px 0; min-height:60px; }
+  .family-row:has(.fp-open) > details > summary { padding-right:72px; }
+  .family-row > details > summary small { color:var(--muted); font-size:.82rem; }
+  .family-person .family-row .fp-open, .event-workspace .child-open {
+    width:auto; min-width:62px; min-height:44px; padding:5px 10px; margin:0;
+    font-size:.85rem; color:var(--kit-forest); background:white; border:1px solid #a4c3b4;
+    border-radius:10px; font-weight:600;
+  }
+  .family-person .family-row .fp-open { position:absolute; right:0; top:8px; }
+  .event-workspace .child-open:not([hidden]) { display:block; margin:4px 0 8px auto; }
+  .family-row .family-fold .family-fold { border-top:1px dashed var(--line); }
+}

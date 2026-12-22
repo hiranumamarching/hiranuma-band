@@ -131,17 +131,16 @@
     }));
     $('extras').replaceChildren(button('当番・本番ガイド',()=>switchTab('guide'),state.tab==='guide'));
     document.querySelector('header h1').textContent = state.tab === 'guide' ? '当番・本番ガイド' :
-      state.tab === 'card' ? '本番の個人カード' : links.find(t=>t[0]===state.tab)[2];
+      state.tab === 'card' ? '本番案内' : links.find(t=>t[0]===state.tab)[2];
   }
   function renderWinterCard(panel, data, sessions, people, event) {
-    const person = state.cardPerson;
-    const session = sessions.find(s => s['予定ID'] === state.cardSession);
-    const member = data.members.find(m => m['子どもID'] === person);
-    const name = member?.['氏名'] || data.guardians.find(g=>g['保護者ID']===person)?.['表示名'] || '選択中の人';
+    const session = sessions.find(s => s.予定ID === state.cardSession);
     const stage = data.stageItems.filter(t=>t.sessionId===state.cardSession).sort(BandShared.stageOrder);
-    const assigned = data.timelineItems.filter(t=>t['予定ID']===state.cardSession && t.scope!=='ステージ進行' && String(t['担当']).split(',').includes(person)).sort(BandShared.compareTimeline);
-    const songs = stage.filter(t=>t.kind==='曲' && t.instruments[person]?.length);
-    const spoken = stage.filter(t=>t.kind==='MC' && t.roles[person]?.includes('話す担当'));
+    const layouts = data.layouts.filter(l=>l.sessionId===state.cardSession);
+    const winter = state.cardSession==='WINTER-SHOW';
+    const children = new Map(data.members.map(m=>[m.子どもID,m]));
+    const kids = people.filter(([id])=>children.has(id));
+    const adults = people.filter(([id])=>!children.has(id));
     const box = el('section',undefined,'family-overview');
     const title = s => (data.events.find(e=>e['予定ID']===s['予定ID'])?.['本番名'] || '本番名未設定');
     if (sessions.length>1) {
@@ -168,59 +167,98 @@
       part.append(heading); parent.append(part);
       return part;
     }
+    box.append(el('h3','本番全体'),SantaLines.roster(state.cardSession));
+    const flow=fold(box,'当日の流れ',dateLabel(session.日付));
+    BandShared.renderDaySchedule(flow,session,data.daySchedule||[],data.places||[]);
+    const progress=fold(box,'演奏の流れ','曲順・MC');
+    let index=0;
+    const items=stage.map(t=>winter && t.kind==='MC'?{...t,title:(++index)+'　'+(window.WinterSample.mcLines.find(c=>c.text===t.title)?.label || t.title.split('\n')[0])}:t);
+    BandShared.renderProgress(progress,items,layouts,'','parent-'+state.cardSession,initialView==='mc'?'MC':'');
+    const maps=fold(box,'楽器・配置図',winter?'全'+stage.filter(t=>t.kind==='曲').length+'曲':layouts.length+'件');
+    const board=el('div');
+    function drawMaps(id) {
+      board.replaceChildren();
+      if (winter) board.append(window.WinterSample.songBoard(stage,layouts,id));
+      else {
+        board.id='personal-layout';
+        if (!layouts.length) board.append(el('p','配置図はまだありません。'));
+        layouts.forEach(l=>BandShared.renderLayout(board,l,null,id));
+      }
+    }
+    const focusId=kids.find(([id])=>id===state.cardPerson)?.[0] || kids[0]?.[0] || '';
+    if (kids.length>1) {
+      const choices=kids.map(([id,label])=>[id,label.replace(/^子ども：/,'')]);
+      const picker=pills(choices,focusId,id=>{
+        state.cardPerson=id;
+        choices.forEach(([key],i)=>picker.children[i].setAttribute('aria-pressed',String(key===id)));
+        drawMaps(id);
+      },'位置を強調する子ども');
+      maps.append(el('small','位置を強調する子ども'),picker);
+    }
+    drawMaps(focusId);
+    maps.append(board);
+    maps.open=window.WinterSample.view==='layout';
     const stuff=fold(box,'服装・持ち物・連絡');
     for (const [key,label] of [['衣装','服装'],['子どもの持ち物','持ち物'],['全体連絡','全体連絡']])
-      stuff.append(el('p',label+'　'+(event[key]||'未登録')));
+      stuff.append(el('p',label+'　'+(SantaLines.notice(state.cardSession,event[key])||'未登録')));
     panel.append(box);
-    const group=el('section',undefined,'family-person');
-    group.append(el('h3','誰の出番を見る？'));
-    const children = new Set(data.members.map(m=>m['子どもID']));
-    for (const [child,category] of [[true,'子ども'],[false,'保護者']]) {
-      const choices = [...people].filter(([id])=>children.has(id)===child)
-        .map(([id,label])=>[id,label.replace(/^(子ども|保護者)：/,'')]);
-      if (!choices.length) continue;
-      group.append(el('strong',category,'person-category'),
-        pills(choices,person,id=>{state.cardPerson=id;render();},category+'の出番'));
-    }
-    panel.append(group);
-    if (member) {
-      const print = button(name+'さんの分を印刷',()=>printMemberCard(data,session,event,member,print),undefined,'primary fp-open');
-      group.append(print);
-    } else if (data.members.length) group.append(el('p','お子さんの名前を選ぶと、その子の分を印刷できます。','muted'));
-    const sections=el('div',undefined,'family-sections');
-    panel.append(sections);
-    const tasks=fold(sections,name+'さんの出番',member ? '楽器 '+songs.length+'曲・MC '+spoken.length+'件' : '担当 '+assigned.length+'件');
-    for (const t of assigned) {
-      const line=el('p');
-      line.append(el('strong',(t['日区分']==='前日'?'前日 ':'')+(t['時刻']||'未定')+'　'),t['内容']||'未定');
-      const extra=[BandShared.timelinePlace(t,data.places),t['持ち物'],t['注意点']].filter(Boolean);
-      if (extra.length) line.append(el('small',extra.join('　')));
-      tasks.append(line);
-    }
-    let mc=0;
-    for (const t of stage) {
-      if(t.kind==='MC') mc++;
-      const roles=t.roles[person]||[];
-      if(!roles.length) continue;
-      const line=el('p');
-      line.append(el('strong',t.kind==='MC'?'MC '+mc:t.title),el('small',roles.join('・')));
-      for(const h of t.handoffs[person]||[]) line.append(el('small',h.out?h.label+'を'+h.other+'に渡す':h.other+'から'+h.label+'を受け取る'));
-      tasks.append(line);
-    }
-    if(tasks.childElementCount===1) tasks.append(el('p','担当はまだ登録されていません。'));
+
     const sample=el('div');
-    const script = spoken.length ? fold(sections,name+'さんのMC台本',spoken.length+'件') : null;
-    winterCueCard(script,data,name+'さん',sample);
-    const maps=fold(sections,'楽器・配置図','全'+stage.filter(t=>t.kind==='曲').length+'曲');
-    maps.append(window.WinterSample.songBoard(stage,data.layouts,person));
-    maps.open=window.WinterSample.view==='layout';
-    const flow=fold(sections,'当日の流れ',dateLabel(session['日付']));
-    BandShared.renderDaySchedule(flow,session,data.daySchedule||[],data.places||[]);
-    const progress=fold(sections,'演奏の流れ','曲順・MC');
-    let index=0;
-    BandShared.renderProgress(progress,stage.map(t=>t.kind==='MC'?{...t,title:(++index)+'　'+(window.WinterSample.mcLines.find(c=>c.text===t.title)?.label || t.title.split('\n')[0])}:t),data.layouts.filter(l=>l.sessionId===state.cardSession),person,'parent-'+state.cardSession);
+    function personRow(group,[person,label]) {
+      const member=children.get(person);
+      const name=label.replace(/^(子ども|保護者)：/,'');
+      const assigned=data.timelineItems.filter(t=>t.予定ID===state.cardSession && t.scope!=='ステージ進行' && String(t.担当).split(',').includes(person)).sort(BandShared.compareTimeline);
+      const songs=stage.filter(t=>t.kind==='曲' && t.instruments[person]?.length);
+      const spoken=stage.filter(t=>t.kind==='MC' && t.roles[person]?.includes('話す担当'));
+      const count=assigned.length+stage.filter(t=>t.roles[person]?.length).length;
+      const row=el('div',undefined,'family-row');
+      const tasks=fold(row,name);
+      const summary=tasks.firstChild;
+      const detail=member?'楽器 '+songs.length+'曲・MC '+spoken.length+'件':'担当 '+count+'件';
+      summary.append(el('small',detail));
+      if (member) {
+        const print=button('印刷',()=>printMemberCard(data,session,event,{...member,氏名:name},print),undefined,'fp-open');
+        print.setAttribute('aria-label',name+'さんの分を印刷');
+        row.append(print);
+      }
+      group.append(row);
+      for (const t of assigned) {
+        const line=el('p');
+        line.append(el('strong',(t['日区分']==='前日'?'前日 ':'')+(t['時刻']||'未定')+'　'),t['内容']||'未定');
+        const extra=[BandShared.timelinePlace(t,data.places),t['持ち物'],t['注意点']].filter(Boolean);
+        if (extra.length) line.append(el('small',extra.join('　')));
+        tasks.append(line);
+      }
+      let mc=0;
+      for (const t of stage) {
+        if(t.kind==='MC') mc++;
+        const roles=t.roles[person]||[];
+        if(!roles.length) continue;
+        const line=el('p');
+        line.append(el('strong',t.kind==='MC'?'MC '+mc:t.title),el('small',roles.join('・')));
+        for(const h of t.handoffs[person]||[]) line.append(el('small',h.out?h.label+'を'+h.other+'に渡す':h.other+'から'+h.label+'を受け取る'));
+        if (SantaLines.active(t)) SantaLines.render(line,t.title);
+        tasks.append(line);
+      }
+      if(tasks.childElementCount===1) tasks.append(el('p','担当はまだ登録されていません。'));
+      const script=spoken.length ? fold(tasks,name+'さんのMC台本',spoken.length+'件') : null;
+      if (script) tasks.insertBefore(script,summary.nextSibling);
+      if (spoken.length || person===state.cardPerson)
+        winterCueCard(script,data,name+'さん',person===state.cardPerson?sample:el('div'),person);
+    }
+    for (const [heading,rows] of [['わが家の出番',kids],['保護者の担当',adults]]) {
+      if (!rows.length) continue;
+      const group=el('section',undefined,'family-person');
+      group.append(el('h3',heading));
+      if (rows===adults && !isAllDayRest(session)) {
+        const duties=state.data.dutyAssignments.filter(d=>d.own && d.予定ID===state.cardSession);
+        for (const d of duties) group.append(el('p',['当番',d.表示名,(d.区分||'').split('-')[0],d.役割].filter(Boolean).join('　'),'my-duty'));
+      }
+      rows.forEach(row=>personRow(group,row));
+      panel.append(group);
+    }
     panel.append(button('最新の本番情報を読み込む',()=>{state.cards=undefined;render();},undefined,'text-link'));
-    if (window.WinterSample.ownFamily) return;
+    if (window.WinterSample.ownFamily || !winter) return;
     const demo=fold(panel,'別の家庭の見本を試す');
     demo.append(sample);
   }
@@ -263,7 +301,7 @@
       if (window.WinterSample) days.forEach((s,i)=>{
         if (s['種別']!=='本番') return;
         const card=panel.children[i], schedule=card.querySelector('.day-schedule');
-        const open=button(s['予定ID']==='WINTER-SHOW'?'出番・MC・印刷を見る':'個人カードを見る',()=>{state.cardSession=s['予定ID'];switchTab('card');},undefined,'primary');
+        const open=button('本番全体・わが家の出番を見る',()=>{state.cardSession=s['予定ID'];switchTab('card');},undefined,'primary');
         if(schedule) {
           const fold=el('details',undefined,'family-fold');
           fold.append(el('summary','当日の流れを見る'));
@@ -527,11 +565,10 @@
       }
       initialView = undefined;
     }
-    catch (error) { if (state.tab === 'card') { const panel = $('panel'); panel.replaceChildren(el('p', error.message || '個人カードを読み込めませんでした。', 'error'), button('再試行', () => fetchCards())); } }
+    catch (error) { if (state.tab === 'card') { const panel = $('panel'); panel.replaceChildren(el('p', error.message || '本番情報を読み込めませんでした。', 'error'), button('再試行', () => fetchCards())); } }
     finally { state.cardLoading = false; }
   }
-  function winterCueCard(panel, data, who, sample) {
-    const person = state.cardPerson;
+  function winterCueCard(panel, data, who, sample, person) {
     const items = data.stageItems.filter(t=>t.sessionId===state.cardSession).sort(BandShared.stageOrder);
     const mc = items.filter(t=>t.kind==='MC');
     const short = item => item.kind==='MC' ? 'MC '+(mc.indexOf(item)+1) : item.title;
@@ -696,7 +733,8 @@
         const part = el('section', undefined, 'fp-map');
         heading(part, label(t));
         const layout = data.layouts.find(l => l.sessionId === id && l.id === t.stage.layoutId);
-        if (layout) {
+        if (layout && id!=='WINTER-SHOW') BandShared.renderLayout(part,layout,null,person);
+        else if (layout) {
           const board = window.WinterSample.fixedBoard(layout, person);
           board.querySelectorAll('.winter-place:not(.is-mine) .winter-name').forEach(n => n.remove());
           part.append(board);
@@ -712,15 +750,15 @@
   }
 
   function renderCards(panel) {
-    if (!state.cards) { panel.append(el('p', '個人カードを読み込んでいます…', 'muted')); fetchCards(); return; }
+    if (!state.cards) { panel.append(el('p', '本番情報を読み込んでいます…', 'muted')); fetchCards(); return; }
     const data = state.cards; const sessions = (data.sessions || []).slice().sort((a,b) => a['日付'].localeCompare(b['日付']));
-    const heading = el('section', undefined, 'card'); heading.append(el('h2', 'この家庭の個人カード'), el('p', '公開済みの本番だけを表示します。保護者と子どもを切り替え、各人の担当を確認できます。', 'muted'), button('個人カードを再読み込み', () => { state.cards = undefined; render(); })); panel.append(heading);
+    const heading = el('section', undefined, 'card'); heading.append(el('h2', '本番案内'), el('p', '公開済みの本番だけを表示します。', 'muted'), button('本番情報を再読み込み', () => { state.cards = undefined; render(); })); panel.append(heading);
     if (!sessions.length) { panel.append(el('section', '公開済みの本番はありません。', 'card')); return; }
     if (!sessions.some(s => s['予定ID'] === state.cardSession)) state.cardSession = (sessions.find(s=>s['予定ID']===window.WinterSample?.extraId)||sessions[0])['予定ID'];
     const children = SantaLines.cardMembers(state.cardSession, data.members || []);
     const people = [...(data.guardians || []).map(person => [person['保護者ID'], `保護者：${person['表示名']}`]), ...children.map(person => [person['子どもID'], `子ども：${SantaLines.memberName(state.cardSession,person['氏名'],person['子どもID'])}`])];
     if (!people.some(([id]) => id === state.cardPerson)) state.cardPerson = (window.WinterSample && children[0]?.['子どもID']) || people[0]?.[0] || '';
-    if (window.WinterSample && state.cardSession==='WINTER-SHOW') {
+    if (window.WinterSample) {
       panel.replaceChildren();
       renderWinterCard(panel,data,sessions,people,data.events.find(e=>e['予定ID']===state.cardSession)||{});
       return;
@@ -728,35 +766,6 @@
     panel.append(pills(sessions.map(session => [session['予定ID'], `${session['日付']} ${(data.events || []).find(event => event['予定ID'] === session['予定ID'])?.['本番名'] || '本番名未設定'}`]), state.cardSession, id => { state.cardSession = id; render(); }, '個人カードの本番'), pills(people, state.cardPerson, id => { state.cardPerson = id; render(); }, '個人カードの対象'));
     const event = (data.events || []).find(event => event['予定ID'] === state.cardSession);
     panel.append(SantaLines.roster(state.cardSession));
-    if (window.WinterSample) {
-      const who = people.find(([id])=>id===state.cardPerson)?.[1];
-      const summary = el('section',undefined,'card');
-      summary.append(el('h2',who+'の担当早見表'));
-      const duties = data.timelineItems.filter(t=>t['予定ID']===state.cardSession && t.scope==='当日進行' &&
-        String(t['担当']||'').split(',').includes(state.cardPerson));
-      const cues = data.stageItems.filter(t=>t.sessionId===state.cardSession && t.roles?.[state.cardPerson]?.length)
-        .sort(BandShared.stageOrder);
-      if (!cues.length) duties.forEach(d=>summary.append(el('p',d['時刻']+'　'+d['内容'])));
-      for (const cue of cues) {
-        if (state.cardSession==='WINTER-SHOW' && cue.kind==='MC') continue;
-        const line = el('details',undefined,'family-notes');
-        const label = el('summary',cue.title);
-        label.append(el('div',cue.roles[state.cardPerson].join('・'),'success'));
-        const layout = data.layouts.find(l=>l.id===cue.stage.layoutId && l.sessionId===cue.sessionId);
-        if (layout) {
-          line.append(label);
-          BandShared.renderLayout(line,layout,null,state.cardPerson);
-          summary.append(line);
-        } else if(SantaLines.active(cue)){
-          const part=el('div');
-          SantaLines.render(part,cue.title);
-          summary.append(part,el('p',cue.roles[state.cardPerson].join('・')));
-        } else summary.append(el('p',cue.title+'　'+cue.roles[state.cardPerson].join('・')));
-      }
-      if (!cues.length && !duties.length) summary.append(el('p','担当の登録はありません。'));
-      if (summary.childElementCount>1) panel.append(summary);
-
-    }
     const info = el('section', undefined, 'card'); info.append(el('h2', event?.['本番名'] || '本番名未設定', 'event-title'), el('p', `${sessions.find(session => session['予定ID'] === state.cardSession)['日付']} · 本番`, 'eyebrow')); [['会場', '会場'], ['衣装', '衣装'], ['子どもの持ち物', '子どもの持ち物'], ['全体連絡', '全体連絡']].forEach(([label,key]) => { if (event?.[key]) info.append(el('p', `${label}：${SantaLines.notice(state.cardSession,event[key])}`)); }); panel.append(info);
     const dayCard = el('section', undefined, 'card');
     const selected = sessions.find(session => session['予定ID'] === state.cardSession);

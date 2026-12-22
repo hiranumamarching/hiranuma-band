@@ -2106,9 +2106,9 @@
     }
     const revisionNote = el('p','保護者には前回の内容を表示中です。変更を反映するには再公開してください。','revision-note');
     revisionNote.hidden = !revised(session);
-    const handout = button('子ども用プリント', () => openHandout(session, event, timeline, handout, view === 'stage' ? 'mc' : view === 'layout' ? 'layout' : 'day'), undefined, 'child-open');
+    const handout = button('印刷', () => openHandout(session, event, timeline, handout, view === 'stage' ? 'mc' : view === 'layout' ? 'layout' : 'day'), undefined, 'child-open');
     function draw() {
-      handout.textContent = view === 'stage' ? 'MC台本を印刷' : view === 'layout' ? '配置図を印刷' : '子ども用プリント';
+      handout.setAttribute('aria-label',view === 'stage' ? 'MC台本を印刷' : view === 'layout' ? '配置図を印刷' : '子ども用プリントを印刷');
       const canPrintMaps = sessionId === 'WINTER-SHOW' && timeline.some(t => t['有効'] !== false && t['日区分'] !== '前日' && t.scope === 'ステージ進行' && t['種別'] === '曲');
       handout.hidden = !window.WinterSample || view === 'review' || (view === 'layout' && !canPrintMaps) || reordering || selectedTimelineItems.has(sessionId);
       const views = [['day','当日の流れ'],['stage','曲・MC'],['layout','配置図']];
