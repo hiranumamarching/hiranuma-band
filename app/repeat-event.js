@@ -48,7 +48,8 @@
     }).sort((a,b)=>b.date.localeCompare(a.date));
     const archive=(data.historicalSchedules||[]).flatMap(m=>m.rows)
       .filter(r=>r[6]?.title && !r[4] && r[0]).map(archiveSource).sort((a,b)=>b.date.localeCompare(a.date));
-    return archive.concat(saved);
+    // Preserve direct archive selection, prefer the saved schedule for normal creation.
+    return saved.concat(archive);
   }
   function materialize(sessionId,source,options) {
     const ids = new Map();
@@ -77,7 +78,7 @@
     box.className='repeat-event';
     box.setAttribute('aria-labelledby','repeat-title');
     box.innerHTML='<form><header><h2 id="repeat-title">過去の本番から作る</h2><button type="button">閉じる</button></header>'+
-      '<section><label>複製元<select name="source"></select></label>'+
+      '<section><label>複製元<select name="source" aria-describedby="origin-info"></select></label><small id="origin-info" aria-live="polite"></small>'+
       '<label>新しい本番日 <strong></strong><input name="date" type="date" required></label>'+
       '<label>本番名<input name="title" required></label>'+
       '<label>会場<input name="venue"></label><label>集合場所（必須）<select name="place" required></select></label>'+
@@ -94,7 +95,19 @@
       box.querySelector('fieldset').append(label);
       choices[key]=input;
     }
-    for(const s of list) f.source.add(new Option(s.date.replaceAll('-','/')+'　'+s.name+(s.doc?'（資料）':'（予定）')));
+    const origin=s=>s.doc?'過去の資料':'登録済みの予定';
+    const groups=new Map(), counts=new Map();
+    for(const s of list) {
+      const type=origin(s);
+      if(!groups.has(type)){
+        const group=document.createElement('optgroup');group.label=type;
+        groups.set(type,group);f.source.append(group);
+      }
+      const label=s.date.replaceAll('-','/')+'　'+s.name+(s.venue?' · '+s.venue:'');
+      const key=type+label, n=(counts.get(key)||0)+1;
+      counts.set(key,n);
+      groups.get(type).append(new Option(label+(n>1?' #'+n:'')));
+    }
     if(source) f.source.selectedIndex=Math.max(0,list.findIndex(s=>s.doc===source));
     f.place.add(new Option('集合場所を選択してください',''));
     for(const p of places) f.place.add(new Option(p.名称,p.場所ID));
@@ -110,6 +123,7 @@
     }
     function refresh(){
       const s=selected(), date=suggested(s.date);
+      box.querySelector('#origin-info').textContent=[origin(s),s.name,s.venue,'進行 '+s.rows.length+'件','配置図 '+s.layouts.length+'件'].filter(Boolean).join(' · ');
       const min=new Date(s.date+'T00:00:00Z');
       min.setUTCDate(min.getUTCDate()+1);
       f.date.min=min.toISOString().slice(0,10); f.date.value=date;

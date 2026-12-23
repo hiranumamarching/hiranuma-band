@@ -1,0 +1,10 @@
+@media screen {
+  #workspace #month-title[hidden]{display:none}
+  .show-empty{display:grid;gap:10px}
+  .show-empty p,.show-empty button.repeat-start{margin:0}
+  .event-links{flex-wrap:wrap}
+  .event-links button,.show-empty button,button.bulk-answer,.session-add-dialog button{min-height:44px}
+  .repeat-event #origin-info{display:block;overflow-wrap:anywhere;line-height:1.6}
+  #workspace .save-bar button.primary{min-height:46px;white-space:nowrap;font-weight:700;background:var(--navy,#19366a);color:white}
+  #workspace .save-bar button.primary:disabled{opacity:1;background:#e7ebef;color:#495866;border:1px solid #c1cbd4;box-shadow:none;cursor:default}
+}

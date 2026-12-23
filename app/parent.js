@@ -48,7 +48,53 @@
     const row = (state.data.dutyOffers || []).find(item => item['保護者ID'] === guardianId && item['予定ID'] === sessionId);
     return row ? { available: answer(row['可否']), morning: answer(row['午前可否']), afternoon: answer(row['午後可否']), 'メモ': row['メモ'] || '' } : {};
   }
-  function markAttendance(memberId, sessionId, patch) { if (state.busy) return; state.attendance.set(attendanceKey(memberId, sessionId), { ...attendanceValue(memberId, sessionId), ...patch }); markUnsaved(); }
+  const bulkUndo=new Map();
+  function markAttendance(memberId,sessionId,patch) {
+    if(state.busy) return;
+    const id=attendanceKey(memberId,sessionId);
+    const entry=bulkUndo.get(state.monthId)?.get(id);
+    if(entry) for(const k of Object.keys(patch)) entry.keys.delete(k);
+    state.attendance.set(id,{...attendanceValue(memberId,sessionId),...patch});
+    markUnsaved();
+  }
+  function bulkButton(dates) {
+    const month=state.monthId, undo=bulkUndo.get(month);
+    if(undo && [...undo.values()].some(e=>e.keys.size)) return button('一括入力を取り消す',()=>{
+      if(state.busy) return;
+      for(const [id,{base,prior,keys}] of undo) {
+        if(!keys.size) continue;
+        const row={...state.attendance.get(id)};
+        for(const k of keys) row[k]=base[k];
+        if(!prior && Object.keys(row).every(k=>row[k]===base[k])) state.attendance.delete(id);
+        else state.attendance.set(id,row);
+      }
+      bulkUndo.delete(month);
+      setSaveFeedback(hasUnsavedAnswers()?'dirty':'idle',hasUnsavedAnswers()?'一括入力を取り消しました。他の変更は未保存です。':'一括入力を取り消しました。');
+      render();
+    },undefined,'bulk-answer');
+    const fill=button('未回答をまとめて出席',()=>{
+      if(state.busy) return;
+      const changes=new Map();
+      let count=0;
+      for(const s of dates) for(const m of members()) {
+        const mid=m.子どもID,sid=s.予定ID,id=attendanceKey(mid,sid);
+        const base=attendanceValue(mid,sid), keys=new Set();
+        for(const [slot] of slotList(s)){
+          const k=slot==='am'?'morning':'afternoon';
+          if(isOpen(s,slot) && base[k]===undefined && existingAttendance(mid,sid)[k]===undefined) keys.add(k);
+        }
+        if(keys.size) { changes.set(id,{base,prior:state.attendance.get(id),keys}); count+=keys.size; }
+      }
+      if(!count) {setSaveFeedback('idle','一括入力できる未回答はありません。');return;}
+      if(!confirm(monthLabel(month)+'の今日以降、全員の未回答 '+count+'枠を出席にしますか？ 本番を含みます。回答済みの枠と当番は変わりません。保存前に取り消せます。')) return;
+      for(const [id,{base,keys}] of changes) {
+        const row={...base};for(const k of keys) row[k]=true;
+        state.attendance.set(id,row);
+      }
+      bulkUndo.set(month,changes);markUnsaved();render();
+    },undefined,'bulk-answer');
+    return fill;
+  }
   function markOffer(guardianId, sessionId, patch) { if (state.busy) return; state.offers.set(offerKey(guardianId, sessionId), { ...offerValue(guardianId, sessionId), ...patch }); markUnsaved(); }
   function inputMonths() { return (state.data?.months || []).filter(m => (state.data?.inputSessions || []).some(s => monthKey(s['月ID']) === monthKey(m['月ID']))).sort((a, b) => monthKey(a['月ID']).localeCompare(monthKey(b['月ID']))); }
   function dateLabel(value) { const date = new Date(`${value}T00:00:00+09:00`); return `${date.getMonth() + 1}月${date.getDate()}日（${['日','月','火','水','木','金','土'][date.getDay()]}）`; }
@@ -70,6 +116,7 @@
       id => { state.monthId = id; state.openSessions.clear(); render(); }, '対象月');
   }
   function render() {
+    document.querySelector('header h1').textContent=tabs.find(([id])=>id===state.tab)[1];
     $('tabs').replaceChildren(...tabs.map(([id, label]) => button(label, () => { state.tab = id; render(); }, state.tab === id)));
     const panel = $('panel'); panel.replaceChildren();
     if (state.tab === 'input') renderInput(panel); else if (state.tab === 'share') { window.BandShared.render(panel, state.data, state.monthId); panel.prepend(monthPicker());
@@ -89,6 +136,7 @@
     const dates = inputSessions();
     const past = dates.filter(s => s['日付'] < key);
     const upcoming = dates.filter(s => s['日付'] >= key);
+    if (upcoming.some(s=>!isAllDayRest(s))) panel.append(bulkButton(upcoming));
     upcoming.forEach(s => panel.append(sessionEditor(s)));
     if (past.length && upcoming.length) panel.append(el('h3','過去の予定','muted'));
     past.forEach(s => panel.append(sessionEditor(s)));
@@ -229,6 +277,7 @@
       const attendance = [...state.attendance.entries()].map(([key, row]) => { const [memberId, sessionId] = key.split('|'); return { memberId, sessionId, morning: row.morning === undefined ? null : row.morning, afternoon: row.afternoon === undefined ? null : row.afternoon, note: row['連絡事項'] || '', guardianId: state.guardianId }; });
       const dutyOffers = [...state.offers.entries()].map(([key, row]) => { const [guardianId, sessionId] = key.split('|'); return { guardianId, sessionId, available: row.available === undefined ? null : row.available, ...(row.slotsEdited?{morning:row.morning===undefined?null:row.morning,afternoon:row.afternoon===undefined?null:row.afternoon}:{}), note: row['メモ'] || '' }; });
       await api.request('save_parent_month', { attendance, dutyOffers });
+      bulkUndo.clear();
       state.savedDrafts = true;
       try { await load(); result = ['saved', '保存しました。']; }
       catch (error) { result = ['saved', `保存は完了しましたが、画面の更新に失敗しました：${error.message || '読み込めませんでした。'} 再読み込みして確認してください。`]; }
@@ -236,7 +285,7 @@
     finally { state.busy = false; render(); if (result) setSaveFeedback(...result); }
   }
   async function load() {
-    const next = await api.request('parent_bootstrap'); if(next.performanceVersion !== 2) throw new Error('保存APIの更新が必要です。旧APIへの入力を停止しました。'); state.data = next; state.cards = undefined; state.attendance.clear(); state.offers.clear(); state.savedDrafts = false; setSaveFeedback('idle', '');
+    const next = await api.request('parent_bootstrap'); if(next.performanceVersion !== 2) throw new Error('保存APIの更新が必要です。旧APIへの入力を停止しました。'); state.data = next; state.cards = undefined; bulkUndo.clear(); state.attendance.clear(); state.offers.clear(); state.savedDrafts = false; setSaveFeedback('idle', '');
     state.monthId = preferredMonth(inputMonths());
     state.guardianId = guardians()[0]?.['保護者ID'] || '';
     $('connection').hidden = true; $('workspace').hidden = false; render();
